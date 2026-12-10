@@ -171,6 +171,10 @@ input:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(--accent) 40%
 .crono .corpo li{position:relative;padding-left:1.5rem;margin:0 0 .85rem}
 .crono .corpo li .info{display:block;color:var(--suave);font-size:.88em;line-height:1.4}
 .crono .corpo li::before{content:"";position:absolute;left:0;top:.82em;width:.75rem;height:2px;background:var(--c)}
+/* v49 do app: etapas que faltam, abaixo da tarefa (opção "Etapas: Exibir") */
+.crono .cr-etapas{list-style:none;margin:.3rem 0 0;padding:0;color:var(--suave);font-size:.88em;line-height:1.4}
+.crono .corpo li .cr-etapas li{padding-left:1rem;margin:0 0 .15rem}
+.crono .corpo li .cr-etapas li::before{top:.5em;width:.4rem;height:.4rem;border:1.5px solid var(--c);border-radius:50%;background:none;box-sizing:border-box}
 .crono .passou .data,.crono .passou .corpo{opacity:.6}
 .crono .cr-vazio{margin:1.5rem 0 1rem;color:var(--suave);font-style:italic}
 .crono .cr-sp{--c:var(--cinza);margin:0 0 2rem}
@@ -296,7 +300,7 @@ if(!CFG.url||!CFG.key||!window.supabase){
 }
 const sb=window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,storageKey:"equipe-auth",detectSessionInUrl:true}});
 const FN=CFG.url+"/functions/v1/equipe";
-const ST={user:null,tarefas:null,projetos:[],proj:null,erro:"",aberta:null,carregando:false,recuperar:false,ordem:"due",trocar:false,verConc:false};
+const ST={user:null,tarefas:null,projetos:[],proj:null,erro:"",aberta:null,carregando:false,recuperar:false,ordem:"due",trocar:false,verConc:false,etapas:false};
 
 async function chamar(body){
   const {data}=await sb.auth.getSession(); const tk=data&&data.session&&data.session.access_token;
@@ -442,7 +446,11 @@ function telaProjeto(p){
     catch(x){ toast("Não foi criada: "+x.message); criar.disabled=false; } }},nome,dt,criar));
   // cronograma do projeto
   out.push(sec("Cronograma"));
-  out.push(cronoView(p));
+  const cv=cronoView(p);
+  // v49 do app: opção para exibir as etapas que faltam em cada tarefa do cronograma (só na memória; padrão: ocultar)
+  if(cv._temEtapas) out.push(h("div",{class:"filters",style:"margin:0 0 12px"},h("span",{class:"flabel"},"Etapas"),
+    h("span",{class:"seg",role:"group","aria-label":"Etapas das tarefas no cronograma"},[[false,"Ocultar"],[true,"Exibir"]].map(([v,l])=>h("button",{class:ST.etapas===v?"on":"","aria-pressed":ST.etapas===v?"true":"false",onclick:()=>{ ST.etapas=v; render(); }},l)))));
+  out.push(cv);
   return out;
 }
 /* ---------- cronograma: mesmo desenho do cartão do app (cronoView "card" com crCores, crFaixa, crLista,
@@ -476,6 +484,16 @@ function crFaixa(ev){
   });
   return h("figure",{class:"faixa",style:"margin-inline:0"},esc);
 }
+/* v49 do app: etapas que faltam de cada tarefa do cronograma. O cronograma da função "equipe" não traz o id da tarefa:
+   a atividade é ligada à tarefa aberta do projeto com o mesmo nome e a mesma data (cada tarefa usada uma vez só) */
+function crEtapas(p,ev){
+  const livres=(ST.tarefas||[]).filter(t=>t.dono===p.dono&&t.projeto===p.tag&&!t.done&&t.due);
+  for(const e of ev) for(const a of e.atividades){
+    const i=livres.findIndex(t=>t.due===e.data&&t.title===a.t); if(i<0) continue;
+    const t=livres.splice(i,1)[0];
+    a.et=(t.steps||[]).filter(x=>x&&!x.done&&typeof x.title==="string"&&x.title.trim()).map(x=>x.title.trim());
+  }
+}
 function crLista(ev){
   const d=new Date(), hoje=Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()); let achou=false;
   return h("ol",{class:"linha"},ev.map(e=>{
@@ -486,7 +504,8 @@ function crLista(ev){
     if(dia>=hoje&&!achou&&!e.sem){ achou=true; data.append(h("span",{class:"proximo"},dia===hoje?"Hoje":"Próximo encontro")); }
     const corpo=h("div",{class:"corpo"});
     if(e.sem){ let f=[e.contexto,...e.atividades.map(a=>a.t)].filter(Boolean); if(!f.length) f=["Não haverá encontro."]; f.forEach(x=>corpo.append(h("p",{class:"contexto"},x))); }
-    else { if(e.contexto) corpo.append(h("p",{class:"contexto"},e.contexto)); if(e.atividades.length) corpo.append(h("ul",{},e.atividades.map(a=>h("li",{},a.t,a.info?h("small",{class:"info"},a.info):null)))); }
+    else { if(e.contexto) corpo.append(h("p",{class:"contexto"},e.contexto)); if(e.atividades.length) corpo.append(h("ul",{},e.atividades.map(a=>h("li",{},a.t,a.info?h("small",{class:"info"},a.info):null,
+      ST.etapas&&a.et&&a.et.length?h("ul",{class:"cr-etapas"},a.et.map(x=>h("li",{},x))):null)))); }
     li.append(data,h("span",{class:"trilho","aria-hidden":"true"}),corpo);
     return li;
   }));
@@ -509,13 +528,15 @@ function crEquipe(eq){
   return box;
 }
 function cronoView(p){
-  const ev=(p.cronograma||[]).map(e=>{ const [y,m,d]=e.data.split("-").map(Number); return {...e,y,m,d}; });
+  const ev=(p.cronograma||[]).map(e=>{ const [y,m,d]=e.data.split("-").map(Number); return {...e,y,m,d,atividades:(e.atividades||[]).map(a=>({...a}))}; });
+  crEtapas(p,ev);
   const titulo=p.titulo&&p.titulo!==p.tag?p.titulo:projTitle(p.tag||"");
   const head=h("header",{class:p.logo?"cr-com-logo":null},
     p.departamento?h("p",{class:"cr-depto"},p.departamento):null,
     h("h2",{class:"cr-titulo"},titulo),h("p",{class:"periodo"},ev.length?(p.subtitulo||p.periodo):"Cronograma sem datas."),
     p.logo?h("img",{class:"cr-logo",src:p.logo,alt:"Logotipo"}):null);
   const box=h("div",{class:"crono cr-card"},head);
+  box._temEtapas=ev.some(e=>!e.sem&&e.atividades.some(a=>a.et&&a.et.length));
   const sp=crSemPrazo(p);   // v30 do app: tarefas do cronograma ainda sem prazo
   if(!ev.length){ box.append(h("p",{class:"cr-vazio"},"O cronograma ainda não tem datas."),sp||"",crEquipe(p.equipe)||""); return box; }
   crCores(ev);

@@ -764,6 +764,10 @@ body.has-bulk .content{padding-bottom:110px}
 .crono .corpo li{position:relative;padding-left:1.5rem;margin:0 0 .85rem}
 .crono .corpo li .info{display:block;color:var(--suave);font-size:.88em;line-height:1.4}
 .crono .corpo li::before{content:"";position:absolute;left:0;top:.82em;width:.75rem;height:2px;background:var(--c)}
+/* v49: etapas que faltam, abaixo da tarefa (PDF e corpo do e-mail com “Incluir etapas”) */
+.crono .cr-etapas{list-style:none;margin:.3rem 0 0;padding:0;color:var(--suave);font-size:.88em;line-height:1.4}
+.crono .corpo li .cr-etapas li,.crono .cr-sp li .cr-etapas li{padding-left:1rem;margin:0 0 .15rem}
+.crono .corpo li .cr-etapas li::before,.crono .cr-sp li .cr-etapas li::before{top:.5em;width:.4rem;height:.4rem;border:1.5px solid var(--c);border-radius:50%;background:none;box-sizing:border-box}
 .crono .passou .data,.crono .passou .corpo{opacity:.6}
 .crono .cr-vazio{margin:1.5rem 0 1rem;color:var(--suave);font-style:italic}
 /* v30: seções por membro/função, tarefas sem prazo e link da área da equipe */
@@ -2860,6 +2864,8 @@ function cronoToggle(id,on){
   const msg=on?(t.due?"Incluída no cronograma":"Incluída no cronograma (em “Sem prazo”, até ter prazo)"):"Tirada do cronograma";
   toast(msg,()=>setCrono([id],!on));
 }
+/* v49: etapas ainda não concluídas da tarefa (só os títulos), para o PDF e o corpo do e-mail do cronograma (opção “Incluir etapas”) */
+const etapasFaltam=t=>(t.steps||[]).filter(x=>x&&!x.done&&typeof x.title==="string"&&x.title.trim()).map(x=>x.title.trim());
 /* datas exibidas no cronograma: o que foi editado no cronograma + as tarefas do cronograma (título e prazo sempre atuais) */
 function cronoEvents(p){
   const ev=p.eventos.map(e=>({...e,atividades:[...e.atividades]}));
@@ -2868,7 +2874,7 @@ function cronoEvents(p){
     let e=ev.find(x=>x.y===y&&x.m===m&&x.d===d);
     if(!e){ e={y,m,d,horario:"",contexto:"",atividades:[],rotulo:"",sem:false}; ev.push(e); }
     const i=e.atividades.indexOf(t.title); if(i>=0) e.atividades.splice(i,1);   // não repete a mesma atividade
-    (e._links=e._links||[]).push({t:t.title,id:t.id,info:extraInfo((p.extras||{})[t.id],membrosDe(p)(t.id).map(membroNome))});
+    (e._links=e._links||[]).push({t:t.title,id:t.id,info:extraInfo((p.extras||{})[t.id],membrosDe(p)(t.id).map(membroNome)),et:etapasFaltam(t)});
   }
   // dados complementares de uma data cujas tarefas saíram dela não aparecem sozinhos
   return ev.filter(e=>!(e.vinc&&!e._links&&!e.atividades.length)).map(e=>{ const {_links,...r}=e; if(_links) r.atividades=[...r.atividades,..._links]; return r; }).sort((a,b)=>crUtc(a)-crUtc(b));
@@ -2951,17 +2957,18 @@ function crGrupos(p,itens){
   if(!p||(p.visao!=="membro"&&p.visao!=="funcao")) return null;
   return gruposVis(p,itens,p.visao,false).map(g=>({titulo:(typeof g.titulo==="string"?g.titulo:g.titulo.textContent).replace(" (você)",""),itens:g.list}));
 }
-const crItem=(a,chk)=>typeof a==="string"?h("li",{},a):h("li",{class:chk&&a.id?"cr-tk":null,"data-tid":chk&&a.id?a.id:null},
+/* et (v49): com a opção “Incluir etapas” do envio, as etapas que faltam aparecem abaixo da tarefa (.cr-etapas) */
+const crItem=(a,chk,et)=>typeof a==="string"?h("li",{},a):h("li",{class:chk&&a.id?"cr-tk":null,"data-tid":chk&&a.id?a.id:null},
   chk&&a.id?h("button",{class:"cr-chk",title:"Concluir tarefa","aria-label":"Concluir “"+a.t+"”",onclick:ev=>{ ev.stopPropagation(); toggleDone(a.id); }},svg(ICON.check,12,'stroke-width="3"')):null,
-  a.t,a.info?h("small",{class:"info"},a.info):null);
+  a.t,a.info?h("small",{class:"info"},a.info):null,et&&a.et&&a.et.length?h("ul",{class:"cr-etapas"},a.et.map(x=>h("li",{},x))):null);
 /* lista de itens; com grupos: as soltas (texto digitado) e depois cada grupo com o seu título */
-function crItens(lista,chk,p){
+function crItens(lista,chk,p,et){
   const gs=crGrupos(p,lista.filter(a=>typeof a!=="string"&&a.id));
-  if(!gs) return [h("ul",{},lista.map(a=>crItem(a,chk)))];
+  if(!gs) return [h("ul",{},lista.map(a=>crItem(a,chk,et)))];
   const soltas=lista.filter(a=>typeof a==="string"||!a.id);
-  return [soltas.length?h("ul",{},soltas.map(a=>crItem(a,chk))):null,...gs.map(g=>h("div",{class:"cr-grp"},h("p",{class:"cr-grp-titulo"},g.titulo),h("ul",{},g.itens.map(a=>crItem(a,chk)))))].filter(Boolean);
+  return [soltas.length?h("ul",{},soltas.map(a=>crItem(a,chk,et))):null,...gs.map(g=>h("div",{class:"cr-grp"},h("p",{class:"cr-grp-titulo"},g.titulo),h("ul",{},g.itens.map(a=>crItem(a,chk,et)))))].filter(Boolean);
 }
-function crLista(ev,chk,p){
+function crLista(ev,chk,p,et){
   const d=new Date(), hoje=Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()); let achou=false;
   return h("ol",{class:"linha"},ev.map(e=>{
     const dia=crUtc(e);
@@ -2971,13 +2978,15 @@ function crLista(ev,chk,p){
     if(dia>=hoje&&!achou&&!e.sem){ achou=true; data.append(h("span",{class:"proximo"},dia===hoje?"Hoje":"Próximo encontro")); }
     const corpo=h("div",{class:"corpo"});
     if(e.sem){ let f=[e.contexto,...e.atividades.map(a=>typeof a==="string"?a:a.t)].filter(Boolean); if(!f.length) f=["Não haverá encontro."]; f.forEach(x=>corpo.append(h("p",{class:"contexto"},x))); }
-    else { if(e.contexto) corpo.append(h("p",{class:"contexto"},e.contexto)); if(e.atividades.length) corpo.append(...crItens(e.atividades,chk,p)); }
+    else { if(e.contexto) corpo.append(h("p",{class:"contexto"},e.contexto)); if(e.atividades.length) corpo.append(...crItens(e.atividades,chk,p,et)); }
     li.append(data,h("span",{class:"trilho","aria-hidden":"true"}),corpo);
     return li;
   }));
 }
-/* cronograma completo (cr-card), resumo da home (cr-mini) ou folha de impressão (cr-print) */
-function cronoView(p,kind){
+/* cronograma completo (cr-card), resumo da home (cr-mini) ou folha de impressão (cr-print).
+   opt.etapas (v49): etapas que faltam abaixo de cada tarefa — só o PDF do envio por e-mail usa */
+function cronoView(p,kind,opt){
+  const et=!!(opt&&opt.etapas);
   const ev=cronoEvents(p);
   const titulo=p.titulo||projTitle(p.tag||"")||"Cronograma do projeto";
   const full=kind!=="mini";   // cartão da tela e folha do PDF: com departamento, logotipo e equipe
@@ -2987,10 +2996,10 @@ function cronoView(p,kind){
     full&&p.logo?h("img",{class:"cr-logo",src:p.logo,alt:"Logotipo"}):null);
   const box=h("div",{class:"crono cr-"+kind},head);
   const sp=full&&p.tag?cronoSemPrazo(p):[];   // v30: tarefas do cronograma ainda sem prazo
-  if(!ev.length){ if(full) box.append(h("p",{class:"cr-vazio"},"Ainda não há datas. Use “+ Nova data” ou “Trazer tarefas” para montar o cronograma."),sp.length?crSemPrazo(sp,kind==="card",p):"",crEquipe(p)||"",crAcesso(p)||""); return box; }
+  if(!ev.length){ if(full) box.append(h("p",{class:"cr-vazio"},"Ainda não há datas. Use “+ Nova data” ou “Trazer tarefas” para montar o cronograma."),sp.length?crSemPrazo(sp,kind==="card",p,et):"",crEquipe(p)||"",crAcesso(p)||""); return box; }
   crCores(ev);
   box.append(crFaixa(ev));
-  if(full){ box.append(crLista(ev,kind==="card",p)); if(sp.length) box.append(crSemPrazo(sp,kind==="card",p)); const eq=crEquipe(p); if(eq) box.append(eq); const ac=crAcesso(p); if(ac) box.append(ac); }
+  if(full){ box.append(crLista(ev,kind==="card",p,et)); if(sp.length) box.append(crSemPrazo(sp,kind==="card",p,et)); const eq=crEquipe(p); if(eq) box.append(eq); const ac=crAcesso(p); if(ac) box.append(ac); }
   return box;
 }
 /* v30: tarefas do cronograma (crono) abertas e sem prazo: aparecem no fim da lista, em “Sem prazo” */
@@ -3001,8 +3010,8 @@ function cronoSemPrazo(p){
     .map(t=>({t:t.title,id:t.id,info:extraInfo((p.extras||{})[t.id],mb(t.id).map(membroNome))}));
 }
 /* “Sem prazo”: tarefas do cronograma ainda sem data (no cartão, com o círculo de concluir) */
-function crSemPrazo(sp,chk,p){
-  return h("div",{class:"cr-sp"},h("h4",{class:"cr-sp-titulo"},"Sem prazo"),...crItens(sp,chk,p));
+function crSemPrazo(sp,chk,p,et){
+  return h("div",{class:"cr-sp"},h("h4",{class:"cr-sp-titulo"},"Sem prazo"),...crItens(sp,chk,p,et));
 }
 /* v30: link da página da equipe (área pessoal de cada membro) no fim do cronograma; só com servidor e membros com e-mail */
 function crAcesso(p){
@@ -3651,8 +3660,9 @@ function crFixColors(root){
   probe.remove();
 }
 /* arquivo PDF (A4) do cronograma, no mesmo desenho do “Exportar PDF”; quebra de página entre as datas.
-   extra (v29, opcional): recebe a faixa da linha do tempo (PNG) e o logotipo (PNG) da mesma folha, para o corpo do e-mail em HTML */
-async function makeCronoPDF(tag,extra){
+   extra (v29, opcional): recebe a faixa da linha do tempo (PNG) e o logotipo (PNG) da mesma folha, para o corpo do e-mail em HTML.
+   opt.etapas (v49): com as etapas que faltam abaixo de cada tarefa */
+async function makeCronoPDF(tag,extra,opt){
   const p=getProject(tag); if(!p||!cronoEvents(p).length) throw new Error("Cronograma sem datas");
   await Promise.all([loadLib("html2canvas.js","html2canvas"),loadLib("jspdf.js","jspdf")]);
   const W=794, H=Math.round(W*297/210), TOP=Math.round(W*10/210);
@@ -3662,7 +3672,7 @@ async function makeCronoPDF(tag,extra){
   try{
     const fonts=[...document.querySelectorAll('link[rel=stylesheet][href*="fonts.googleapis"]')].map(l=>l.outerHTML).join("");
     const d=fr.contentDocument;
-    d.open(); d.write(`<!doctype html><html lang="pt-BR" data-theme="light"><head><meta charset="utf-8">${fonts}<style>html,body{margin:0;background:#f4f5f7}${cronoPdfCss()}</style></head><body>${cronoView(p,"print").outerHTML}</body></html>`); d.close();
+    d.open(); d.write(`<!doctype html><html lang="pt-BR" data-theme="light"><head><meta charset="utf-8">${fonts}<style>html,body{margin:0;background:#f4f5f7}${cronoPdfCss()}</style></head><body>${cronoView(p,"print",opt).outerHTML}</body></html>`); d.close();
     await new Promise(r=>{ if(d.readyState==="complete") r(); else { fr.contentWindow.addEventListener("load",r); setTimeout(r,4000); } });
     if(d.fonts&&d.fonts.ready) await Promise.race([d.fonts.ready,new Promise(r=>setTimeout(r,2500))]);
     const root=d.querySelector(".crono");
@@ -3722,7 +3732,7 @@ function crCorMail(t){   // mesma conta de crCor, com a cor já calculada
   const a=P[k].match(/\w\w/g).map(x=>parseInt(x,16)), b=P[k+1].match(/\w\w/g).map(x=>parseInt(x,16));
   return "#"+a.map((v,i)=>Math.round(v*(1-f)+b[i]*f).toString(16).padStart(2,"0")).join("");
 }
-function cronoEmailHTML(tag,mensagem,extra){
+function cronoEmailHTML(tag,mensagem,extra,opt){
   const p=getProject(tag); if(!p) return "";
   const C=CR_MAIL, ev=cronoEvents(p), titulo=p.titulo||projTitle(tag)||"Cronograma do projeto", W=680;
   const n=ev.filter(e=>!e.sem).length; let i=0;
@@ -3740,9 +3750,13 @@ function cronoEmailHTML(tag,mensagem,extra){
   // da tabela (17px · 2px da linha · 17px): a do meio estica até a próxima data; o ponto (inline-block, desenhado por cima
   // da linha) fica na primeira e passa por cima da do meio (table-layout:fixed)
   // itens com traço da cor (v31: Por membro / Por função — texto digitado primeiro e, depois, cada grupo com o seu título, como crItens)
+  // v49 (opt.etapas): etapas que faltam abaixo da tarefa, com um círculo vazado da cor da data
+  const etapasDe=(a,cor)=>!(opt&&opt.etapas)||typeof a==="string"||!a.et||!a.et.length?"":
+    `<table ${T} style="margin-top:4px">`+a.et.map(x=>`<tr><td valign="top" width="16" style="width:16px;padding-top:6px;font-size:0;line-height:0"><span style="display:inline-block;width:6px;height:6px;border:1.5px solid ${cor};border-radius:50%"></span></td>`+
+      `<td valign="top" style="padding:0 0 2px;color:${C.suave};font-size:13px;line-height:1.4">${esc(x)}</td></tr>`).join("")+`</table>`;
   const itemTr=(a,cor,pt,dash)=>{ const t=typeof a==="string"?a:a.t, info=typeof a==="string"?"":a.info;
     return `<tr><td valign="top" width="24" style="width:24px;padding-top:${dash}px"><div style="width:12px;height:2px;background:${cor};font-size:0;line-height:0">&nbsp;</div></td>`+
-      `<td valign="top" style="padding:${pt}px 0 8px">${esc(t)}${info?`<span style="display:block;color:${C.suave};font-size:13px;line-height:1.4">${esc(info)}</span>`:""}</td></tr>`; };
+      `<td valign="top" style="padding:${pt}px 0 8px">${esc(t)}${info?`<span style="display:block;color:${C.suave};font-size:13px;line-height:1.4">${esc(info)}</span>`:""}${etapasDe(a,cor)}</td></tr>`; };
   const itensHTML=(lista,cor,pt)=>{
     const gs=crGrupos(p,lista.filter(a=>typeof a!=="string"&&a.id));
     if(!gs) return `<table ${T} width="100%">`+lista.map(a=>itemTr(a,cor,pt,11)).join("")+`</table>`;   // como até a v29
@@ -3825,7 +3839,7 @@ function openMailCrono(tag,opt={}){
   const gBtns=grupos.map(g=>{ const b=h("button",{class:"opt",onclick:()=>{ const all=g.bs.every(([,cb])=>cb.checked); g.bs.forEach(([,cb])=>cb.checked=!all); if(!edited) msg.value=texto(); paintGrupos(); }},g.f.nome+" ("+g.bs.length+")"); return [g,b]; });
   const paintGrupos=()=>gBtns.forEach(([g,b])=>{ const on=g.bs.every(([,cb])=>cb.checked); b.classList.toggle("on",on); b.setAttribute("aria-pressed",on?"true":"false"); });
   const sel=()=>boxes.filter(([,cb])=>cb.checked).map(([m])=>m);
-  // mensagem: texto sugerido com as tarefas atribuídas aos selecionados (refeito ao mudar a seleção, até ser editado)
+  // mensagem: texto sugerido (na mensagem à equipe, com as tarefas atribuídas aos selecionados; refeito ao mudar a seleção, até ser editado)
   const texto=()=>{
     const q=getProject(tag)||p, ev=cronoEvents(q), porId=membrosDe(q), linhas=[];
     for(const m of sel()){
@@ -3833,7 +3847,8 @@ function openMailCrono(tag,opt={}){
       if(ts.length) linhas.push(`• ${membroNome(m)}: `+ts.map(t=>t.title+(t.due?` (${fmtBR(t.due).slice(0,5)})`:"")).join("; "));
     }
     if(!anexo) return "Olá!\n\n"+(linhas.length?"\n\nTarefas de cada um no projeto “"+titulo+"”:\n"+linhas.join("\n")+"\n":"");
-    return `Olá!\n\nSegue em anexo o cronograma do projeto “${titulo}”`+(ev.length?` (${(q.subtitulo||crPeriodo(ev)).replace(/^Cronograma d/,"d")})`:"")+"."+(linhas.length?"\n\nTarefas atribuídas:\n"+linhas.join("\n"):"")+"\n";
+    // v49: sem a lista “Tarefas atribuídas” (as tarefas já estão no cronograma)
+    return `Olá!\n\nSegue em anexo o cronograma do projeto “${titulo}”`+(ev.length?` (${(q.subtitulo||crPeriodo(ev)).replace(/^Cronograma d/,"d")})`:"")+".\n";
   };
   let edited=false;
   const assunto=h("input",{type:"text",id:"mailSub",maxlength:"200"}); assunto.value=(anexo?"Cronograma — ":"Projeto ")+titulo;
@@ -3841,9 +3856,20 @@ function openMailCrono(tag,opt={}){
   msg.addEventListener("input",()=>{ edited=true; });
   const status=h("p",{class:"mail-note",role:"status"},anexo?"Preparando o PDF do cronograma…":"");
   let blob=null, falhou=false;
-  const extra={};   // faixa e logotipo para o corpo do e-mail em HTML (Enviar agora)
-  if(anexo) makeCronoPDF(tag,extra).then(b=>{ blob=b; status.textContent=`PDF pronto: ${fname} (${Math.max(1,Math.round(b.size/1024))} kB).`; })
-    .catch(()=>{ falhou=true; status.textContent="Não foi possível gerar o PDF aqui. O e-mail abre sem anexo: use “Exportar PDF” e anexe o arquivo."; });
+  let extra={};   // faixa e logotipo para o corpo do e-mail em HTML (Enviar agora)
+  /* v49: “Incluir etapas” — as etapas que faltam de cada tarefa vão no PDF e no corpo do e-mail (marcado por padrão;
+     só aparece se alguma tarefa do cronograma tem etapa por concluir). Mudar a opção gera o PDF de novo. */
+  const temEtapas=anexo&&cronoEvents(p).some(e=>e.atividades.some(a=>typeof a!=="string"&&a.et&&a.et.length));
+  const etChk=h("input",{type:"checkbox",id:"mailEtapas"}); etChk.checked=temEtapas;
+  let geracao=0;
+  const gerarPDF=()=>{
+    const n=++geracao, ex={}; blob=null; falhou=false; extra=ex;
+    status.textContent="Preparando o PDF do cronograma…";
+    makeCronoPDF(tag,ex,{etapas:etChk.checked}).then(b=>{ if(n!==geracao) return; blob=b; status.textContent=`PDF pronto: ${fname} (${Math.max(1,Math.round(b.size/1024))} kB).`; })
+      .catch(()=>{ if(n!==geracao) return; falhou=true; status.textContent="Não foi possível gerar o PDF aqui. O e-mail abre sem anexo: use “Exportar PDF” e anexe o arquivo."; });
+  };
+  etChk.addEventListener("change",gerarPDF);
+  if(anexo) gerarPDF();
   // ação comum: confere destinatários e o PDF; devolve false para manter a janela aberta
   const preparar=()=>{
     const to=sel().map(m=>m.email);
@@ -3874,7 +3900,7 @@ function openMailCrono(tag,opt={}){
       if(enviando) return false;
       if(!navigator.onLine){ toast("Sem internet: o envio direto precisa de conexão."); return false; }
       enviando=true; status.textContent=`Enviando para ${x.to.length} destinatário${x.to.length===1?"":"s"}…`;
-      const html=anexo?cronoEmailHTML(tag,x.body,extra):"", imagens={};
+      const html=anexo?cronoEmailHTML(tag,x.body,extra,{etapas:etChk.checked}):"", imagens={};
       if(html){ const fx=dataB64(extra.faixa&&extra.faixa.url), lg=dataB64(extra.logo&&extra.logo.url); if(fx) imagens.faixa=fx; if(lg) imagens.logo=lg; }
       (anexo?blobB64(blob):Promise.resolve("")).then(pdf=>fnCall({method:"POST",body:JSON.stringify({to:x.to,subject:x.sub,text:x.body,...(pdf?{filename:fname,pdf}:{}),
           ...(html?{html,imagens}:{}),copia:copiaChk.checked,conta,nome:euBase().nome||""})},fnMailURL()))
@@ -3894,6 +3920,7 @@ function openMailCrono(tag,opt={}){
       gBtns.length?h("p",{class:"mail-note"},"Toque numa função para marcar (ou desmarcar) toda a sub-equipe; ajuste pessoa por pessoa na lista."):null,lista),
     h("div",{class:"field"},h("label",{for:"mailSub"},"Assunto"),assunto),
     h("div",{class:"field"},h("label",{for:"mailBody"},"Mensagem"),msg),
+    temEtapas?h("label",{class:"pick",style:"padding:2px 0"},etChk,h("span",{},"Incluir etapas"),h("small",{},"as que faltam em cada tarefa, no PDF e no corpo do e-mail")):null,
     status,
     servidor?h("label",{class:"pick",style:"padding:2px 0"},copiaChk,h("span",{},"Enviar cópia para mim"+(conta?" ("+conta+")":""))):null,
     servidor?h("p",{class:"mail-note"},(anexo?"“Enviar agora” envia daqui mesmo, pelo servidor, com o cronograma no corpo do e-mail, o PDF anexado e os destinatários marcados.":"“Enviar agora” envia daqui mesmo, pelo servidor, para os destinatários marcados.")+(conta?" Respostas vão para "+conta+".":""))
@@ -4331,7 +4358,7 @@ function keysSection(){
 function refreshConfig(){ const b=$("#cfgBody"); if(b) b.replaceWith(configBody()); }
 function openConfig(){ openModal("Configurações",configBody(),[],{fecharNoTopo:true}); }
 /* versão do app (igual à do sw.js: APP_VER "v20" ↔ VERSION "agenda-v20") */
-const APP_VER="v48";
+const APP_VER="v49";
 async function checkUpdate(btn){
   if(!navigator.onLine){ toast("Sem internet: conecte-se para procurar atualização."); return; }
   const old=btn.textContent; btn.disabled=true; btn.textContent="Procurando…";
