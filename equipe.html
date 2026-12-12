@@ -101,6 +101,12 @@ input:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(--accent) 40%
 .step input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);flex:none}
 .step input[type=text]{padding:6px 9px}
 .step.feita input[type=text]{text-decoration:line-through;color:var(--muted)}
+/* v50 do app: etapa num campo que cresce com o texto (o campo de uma linha cortava as etapas longas) */
+.step{align-items:flex-start}
+.step input[type=checkbox]{margin-top:9px}
+.step textarea.step-tx{flex:1;min-width:0;min-height:0;padding:6px 9px;resize:none;overflow:hidden;line-height:1.4}
+.step.feita textarea.step-tx{text-decoration:line-through;color:var(--muted)}
+.step .x{margin-top:3px}
 .x{border:0;background:none;color:var(--faint);font-size:18px;line-height:1;padding:4px 6px}
 .x:hover{color:var(--danger)}
 .coms{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
@@ -573,6 +579,10 @@ function crAjustar(root){
 }
 function crAjustarTudo(){ requestAnimationFrame(()=>crAjustar(document)); }
 window.addEventListener("resize",()=>{ clearTimeout(crAjustarTudo.t); crAjustarTudo.t=setTimeout(crAjustarTudo,80); });
+// v50 do app: as etapas (campos que crescem com o texto) são medidas de novo quando a largura muda ou a fonte carrega
+const fitEtapas=()=>document.querySelectorAll("textarea.step-tx").forEach(ta=>{ ta.style.height="auto"; ta.style.height=ta.scrollHeight+"px"; });
+window.addEventListener("resize",fitEtapas);
+if(document.fonts&&document.fonts.ready) document.fonts.ready.then(fitEtapas).catch(()=>{});
 if(document.fonts&&document.fonts.ready) document.fonts.ready.then(crAjustarTudo);
 const chave=t=>t.dono+"/"+t.id;
 async function salvar(t,mudancas,msgOk){
@@ -609,7 +619,12 @@ function detalhe(t){
   const nova=h("input",{type:"text",placeholder:"Adicionar etapa (Enter)",maxlength:"500"});
   const pintar=()=>{ stepsBox.replaceChildren(...etapas.map((s,i)=>{
     const cb=h("input",{type:"checkbox","aria-label":"Etapa feita"}); cb.checked=s.done; cb.addEventListener("change",()=>{ s.done=cb.checked; pintar(); });
-    const tx=h("input",{type:"text",maxlength:"500","aria-label":"Etapa"}); tx.value=s.title; tx.addEventListener("input",()=>{ s.title=tx.value; });
+    // v50 do app: campo de várias linhas que cresce com o texto (Enter não quebra a linha: o nome da etapa é uma linha só)
+    const tx=h("textarea",{class:"step-tx",rows:"1",maxlength:"500","aria-label":"Etapa"}); tx.value=s.title;
+    const fit=()=>{ tx.style.height="auto"; tx.style.height=tx.scrollHeight+"px"; };
+    tx.addEventListener("input",()=>{ tx.value=tx.value.replace(/[\r\n]+/g," "); s.title=tx.value; fit(); });
+    tx.addEventListener("keydown",e=>{ if(e.key==="Enter") e.preventDefault(); });
+    setTimeout(fit,0); requestAnimationFrame(fit);
     return h("div",{class:"step"+(s.done?" feita":"")},cb,tx,h("button",{class:"x",type:"button",title:"Remover etapa","aria-label":"Remover etapa",onclick:()=>{ etapas.splice(i,1); pintar(); }},"×")); })); };
   const addEtapa=()=>{ const v=nova.value.trim(); if(!v) return; etapas.push({id:"s"+Date.now().toString(36),title:v,done:false}); nova.value=""; pintar(); nova.focus(); };
   nova.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); addEtapa(); } });

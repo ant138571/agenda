@@ -203,6 +203,14 @@ button{cursor:pointer}
 .step-add{display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--accent-text)}
 .field .step-add input,.step-add input{border:0!important;flex:1;border:0;background:none;padding:10px 0;outline:none;font-size:14px}
 .steps-count{font-weight:500;color:var(--faint)}
+/* v50: alça para arrastar as etapas e "Mostrar concluídas" */
+.step-grip{width:22px;height:40px;flex:none;border:0;background:none;padding:0;margin-right:-8px;color:var(--grip);cursor:grab;touch-action:none;display:grid;place-items:center}
+.step-grip:hover{color:var(--muted)}
+.steps.reordering .step{transition:transform .15s ease}
+.steps.reordering .step.dragging{transition:none;position:relative;z-index:2;background:var(--panel);box-shadow:0 8px 20px rgba(30,25,20,.16)}
+.steps.reordering .step.dragging .step-grip{cursor:grabbing}
+.step-more{display:flex;align-items:center;gap:6px;border:0;border-top:1px solid var(--line);background:none;padding:8px 12px;font-size:13px;font-weight:700;color:var(--muted);text-align:left;cursor:pointer}
+.step-more:hover{color:var(--ink)}
 .empty{text-align:center;color:var(--muted);padding:32px 12px;border:1.5px dashed var(--line);border-radius:14px;font-size:14px}
 .gest-hint{font-size:11.5px;color:var(--faint);text-align:center;padding:2px 4px}
 .touch-only{display:none}
@@ -327,6 +335,7 @@ button{cursor:pointer}
 .detail .tagedit input{padding:2px 4px}
 .detail .step .check{width:34px;height:32px}
 .detail .step .act{margin-top:1px;width:28px;height:28px}
+.detail .step .step-grip{height:32px}
 .detail .field .step textarea{padding:6px 2px}
 .detail .field .step-add input{padding:6px 0}
 .detail .field.d-inl{flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 6px}
@@ -1005,6 +1014,8 @@ function applyToServer(op){
   else if(op.path.startsWith("trash/")){ const id=op.path.slice(6); S.server.trash=S.server.trash||{}; if(op.op==="delete"||!op.data) delete S.server.trash[id]; else S.server.trash[id]=op.data; }   // lixeira
 }
 /* meus dados (Configurações): nome e e-mail do dono do app; viram o membro "eu" de todos os projetos */
+const ADIAR_HORAS=[1,2,3,4,6,8];   // v50: opções do intervalo padrão entre lembretes (Configurações › Adiar lembretes)
+const adiarHoras=()=>cleanPerfil(VIEW.perfil).adiarH||1;
 function cleanPerfil(d){
   d=d&&typeof d==="object"?d:{};
   const o={nome:typeof d.nome==="string"?d.nome.trim().slice(0,120):"",email:typeof d.email==="string"?d.email.trim().slice(0,200):""};
@@ -1014,6 +1025,7 @@ function cleanPerfil(d){
   if(typeof d.emailAviso==="boolean") o.emailAviso=d.emailAviso;
   if(Number.isInteger(d.emailHora)&&d.emailHora>=5&&d.emailHora<=10) o.emailHora=d.emailHora;
   if(typeof d.appUrl==="string"&&/^https:\/\/[^\s"'<>]+$/.test(d.appUrl)&&d.appUrl.length<=300) o.appUrl=d.appUrl;
+  if(ADIAR_HORAS.includes(d.adiarH)) o.adiarH=d.adiarH;   // v50: intervalo do botão "Em Xh" do alarme (horas; ausente = 1)
   return o;
 }
 function applyQueue(base){
@@ -2269,6 +2281,17 @@ function myDayRow(id){
   return h("button",{class:"pc d-myday"+(on?" tem":""),"aria-pressed":on?"true":"false",title:on?"Está no Meu Dia: tocar tira":"Fora do Meu Dia: tocar adiciona",
     onclick:()=>{ const t=cur(); if(t) toggleMyDay(t); }},svg(ICON.sun,15),on?"No Meu Dia":"Meu Dia");
 }
+/* v50: o nome e as etapas (campos que crescem com o texto) têm a altura medida ao montar o painel; se a largura muda
+   depois (janela redimensionada, celular girado, painel que passa a flutuar/tela cheia) ou a fonte termina de carregar,
+   o texto longo ficava cortado. A altura é medida de novo nesses casos. */
+function refitDetail(){ const pane=$("#detail"); if(!pane||pane.hidden) return; const b=pane.querySelector(".d-body"), sc=b?b.scrollTop:0;
+  pane.querySelectorAll("#dTitle, textarea.step-in").forEach(ta=>{ ta.style.height="auto"; ta.style.height=ta.scrollHeight+"px"; });
+  if(b) b.scrollTop=sc; }
+{ let w0=0;
+  window.addEventListener("resize",()=>{ const w=window.innerWidth; if(w!==w0){ w0=w; refitDetail(); } });
+  if(document.fonts){ document.fonts.addEventListener&&document.fonts.addEventListener("loadingdone",refitDetail); document.fonts.ready.then(refitDetail).catch(()=>{}); }
+  if(window.ResizeObserver) setTimeout(()=>{ const pane=$("#detail"); if(!pane) return; let pw=0;
+    new ResizeObserver(en=>{ const w=Math.round(en[0].contentRect.width); if(w&&w!==pw){ pw=w; refitDetail(); } }).observe(pane); },0); }
 function renderDetail(){
   const pane=$("#detail"), app=$("#app");
   const t=UI.sel&&!UI.detailHidden&&VIEW.tasks[UI.sel];
@@ -2305,21 +2328,55 @@ function renderDetail(){
   const stepBox=h("div",{class:"steps"});
   const noBlur=e=>e.preventDefault();   // o botão não tira o foco do campo (o clique chega ao botão certo)
   // etapas com o texto que ainda está nos campos (inclusive uma etapa nova ainda sem Enter)
+  // v50: cada campo guarda a posição da etapa na lista inteira (data-i), porque as concluídas podem estar escondidas
   const readSteps=()=>{ const L=steps.map(x=>({...x}));
-    stepBox.querySelectorAll("textarea.step-in").forEach((ta,k)=>{ const v=ta.value.trim(); if(v&&L[k]) L[k].title=v; });
+    stepBox.querySelectorAll("textarea.step-in").forEach(ta=>{ const k=+ta.dataset.i, v=ta.value.trim(); if(v&&L[k]) L[k].title=v; });
     const nv=addStep.value.trim(); if(nv){ addStep.value=""; L.push({id:newStepId(),title:nv,done:false}); }
     return L; };
-  steps.forEach((st,i)=>{
-    const inp=h("textarea",{rows:"1",class:"step-in","aria-label":"Etapa "+(i+1)}); inp.value=st.title;
+  // v50: etapas concluídas escondidas por padrão; "Mostrar concluídas" vale para a tarefa aberta (só na memória;
+  // abrir outra tarefa esconde de novo)
+  const nFeitas=steps.filter(x=>x.done).length, verFeitas=UI.stepVerFeitas===id;
+  const vis=steps.map((x,i)=>i).filter(i=>verFeitas||!steps[i].done);   // posições (na lista inteira) das etapas à vista
+  // v50: arrastar a alça ⋮⋮ muda a ordem das etapas (mouse ou dedo); a etapa vai para o lugar onde foi solta, entre as visíveis
+  const dragStep=(e,row,vi)=>{
+    if(e.button>0) return;
+    e.preventDefault();
+    const rows=[...stepBox.querySelectorAll(".step")], rects=rows.map(r=>r.getBoundingClientRect());
+    const z=parseFloat(getComputedStyle(document.documentElement).zoom)||1;
+    const g={y:e.clientY,to:vi,pid:e.pointerId}, grip=e.currentTarget;
+    try{ grip.setPointerCapture(e.pointerId); }catch(err){}
+    GESTURE=true; row.classList.add("dragging"); stepBox.classList.add("reordering");
+    const pitch=rects[vi].height;
+    const mover=ev=>{ if(ev.pointerId!==g.pid) return; ev.preventDefault();
+      const dy=ev.clientY-g.y; row.style.transform=`translateY(${dy/z}px)`;
+      const c=rects[vi].top+rects[vi].height/2+dy; let to=vi;
+      for(let k=0;k<rects.length;k++){ if(k===vi) continue; const m=rects[k].top+rects[k].height/2; if(k<vi&&c<m){ to=k; break; } if(k>vi&&c>m) to=k; }
+      g.to=to;
+      rows.forEach((r,k)=>{ if(k===vi) return; const sh=(vi<to&&k>vi&&k<=to)?-pitch:(vi>to&&k>=to&&k<vi)?pitch:0; r.style.transform=sh?`translateY(${sh/z}px)`:""; }); };
+    const fim=ev=>{ if(ev.pointerId!==g.pid) return;
+      grip.removeEventListener("pointermove",mover); grip.removeEventListener("pointerup",fim); grip.removeEventListener("pointercancel",fim);
+      rows.forEach(r=>{ r.style.transform=""; }); row.classList.remove("dragging"); stepBox.classList.remove("reordering");
+      GESTURE=false;
+      if(ev.type==="pointercancel"||g.to===vi){ const L=readSteps(); if(JSON.stringify(L)!==JSON.stringify(steps)) saveSteps(L); else if(pendingRender) render(); return; }
+      const L=readSteps(), from=vis[vi], alvo=L[vis[g.to]], it=L.splice(from,1)[0];
+      const j=L.indexOf(alvo); L.splice(g.to>vi?j+1:j,0,it);
+      saveSteps(L); };
+    grip.addEventListener("pointermove",mover); grip.addEventListener("pointerup",fim); grip.addEventListener("pointercancel",fim);
+  };
+  vis.forEach((i,vi)=>{ const st=steps[i];
+    const inp=h("textarea",{rows:"1",class:"step-in","data-i":String(i),"aria-label":"Etapa "+(i+1)}); inp.value=st.title;
     const fitS=()=>{inp.style.height="auto";inp.style.height=inp.scrollHeight+"px";}; inp.addEventListener("input",fitS); setTimeout(fitS,0);
     inp.addEventListener("keydown",e=>{ if(e.key==="Enter"){e.preventDefault();inp.blur();} if(e.key==="Escape"){inp.value=st.title;inp.blur();} });
-    inp.addEventListener("blur",()=>setTimeout(()=>{ if(!live()) return; const v=inp.value.trim(); if(v===st.title) return; const L=steps.map(x=>({...x})); if(v) L[i].title=v; else L.splice(i,1); saveSteps(L); },0));
-    const move=d=>{ const j=i+d; if(j<0||j>=steps.length) return; const L=readSteps(); [L[i],L[j]]=[L[j],L[i]]; saveSteps(L); };
-    stepBox.append(h("div",{class:"step"+(st.done?" done":"")},
+    inp.addEventListener("blur",()=>setTimeout(()=>{ if(!live()||GESTURE) return; const v=inp.value.trim(); if(v===st.title) return; const L=steps.map(x=>({...x})); if(v) L[i].title=v; else L.splice(i,1); saveSteps(L); },0));
+    // subir: troca com a etapa visível de cima (com as concluídas à vista, é a de cima, como antes)
+    const move=d=>{ const vj=vi+d; if(vj<0||vj>=vis.length) return; const j=vis[vj]; const L=readSteps(); [L[i],L[j]]=[L[j],L[i]]; saveSteps(L); };
+    const row=h("div",{class:"step"+(st.done?" done":"")},
+      vis.length>1?h("button",{class:"step-grip",type:"button",title:"Arrastar para mudar a ordem","aria-label":"Arrastar etapa",onmousedown:noBlur,onpointerdown:e=>dragStep(e,row,vi)},svg('<circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/>',14,'fill="currentColor" stroke="none"')):null,
       h("button",{class:"check","aria-label":st.done?"Marcar etapa como pendente":"Concluir etapa",onmousedown:noBlur,onclick:()=>{ const L=readSteps(); L[i].done=!L[i].done; saveSteps(L); }},h("span",{},st.done?svg(ICON.check,11,'stroke-width="3.4"'):null)),
       inp,
-      i>0?h("button",{class:"act",title:"Subir","aria-label":"Subir etapa",onmousedown:noBlur,onclick:()=>move(-1)},svg('<path d="M12 19V5M6 11l6-6 6 6"/>',15)):null,
-      h("button",{class:"act act-del",title:"Excluir etapa","aria-label":"Excluir etapa",onmousedown:noBlur,onclick:()=>{ const L=readSteps(); L.splice(i,1); saveSteps(L); }},svg(ICON.x,15))));
+      vi>0?h("button",{class:"act",title:"Subir","aria-label":"Subir etapa",onmousedown:noBlur,onclick:()=>move(-1)},svg('<path d="M12 19V5M6 11l6-6 6 6"/>',15)):null,
+      h("button",{class:"act act-del",title:"Excluir etapa","aria-label":"Excluir etapa",onmousedown:noBlur,onclick:()=>{ const L=readSteps(); L.splice(i,1); saveSteps(L); }},svg(ICON.x,15)));
+    stepBox.append(row);
   });
   const addStep=h("input",{type:"text",id:"dStepAdd",placeholder:"Adicionar etapa","aria-label":"Adicionar etapa"});
   addStep.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); const v=addStep.value.trim(); if(!v) return;
@@ -2327,6 +2384,9 @@ function renderDetail(){
   // saiu do campo sem Enter: a etapa escrita é gravada assim mesmo
   addStep.addEventListener("blur",()=>setTimeout(()=>{ if(!live()) return; const v=addStep.value.trim(); if(!v) return; addStep.value=""; saveSteps([...steps,{id:newStepId(),title:v,done:false}]); },0));
   stepBox.append(h("label",{class:"step-add",for:"dStepAdd"},svg(ICON.plus,17),addStep));
+  if(nFeitas) stepBox.append(h("button",{class:"step-more",type:"button","aria-expanded":verFeitas?"true":"false",onmousedown:noBlur,
+    onclick:()=>{ const L=readSteps(); UI.stepVerFeitas=verFeitas?null:id; if(JSON.stringify(L)!==JSON.stringify(steps)) saveSteps(L); else { UI.forceDetail=true; renderDetail(); } }},
+    svg(verFeitas?'<path d="M6 15l6-6 6 6"/>':'<path d="M6 9l6 6 6-6"/>',14),verFeitas?"Ocultar concluídas":(nFeitas===1?"Mostrar 1 etapa concluída":`Mostrar ${nFeitas} etapas concluídas`)));
   if(refocus) setTimeout(()=>{ const a=$("#dStepAdd"); if(a) a.focus(); },0);
   const nDone=steps.filter(x=>x.done).length;
   const tagBox=h("div",{class:"tagedit"});
@@ -2428,9 +2488,10 @@ function renderDetail(){
       {k:"rep",ic:svg(ICON.repeat,15),txt:rep?cap(t.due?repText(t):REP_LABEL[rep.freq].toLowerCase()):"Repetir",tem:!!rep,titulo:"Repetir",corpo:()=>[repField]},
       // v39: a urgência foi para a área do Prazo e a estrela para o retângulo da tarefa; a etiqueta fica só com a importância
       // v43: importância dita pela estrela: Com estrela (alta) · Sem estrela (média, padrão) · Pouco importante (baixa)
-      {k:"class",ic:svg(ICON.star,15,imp===3?'fill="currentColor" stroke="none"':""),txt:IMP_EST[imp],tem:imp!==2,titulo:"Importância",
-        corpo:()=>[h("div",{class:"field"},h("span",{class:"lbl"},"Quanto a tarefa pesa nos seus objetivos"),
-            h("div",{class:"opts"},[3,2,1].map(v=>opt(imp,v,IMP_EST[v],val=>patchTask(id,{importance:val})))))]},
+      // v50: só dois tipos (com ou sem estrela): um toque na etiqueta põe/tira a estrela, sem abrir opções
+      // (como a estrela do retângulo: Alta ⇄ Média; de Baixa vai para Alta)
+      {k:"class",ic:svg(ICON.star,15,imp===3?'fill="currentColor" stroke="none"':""),txt:IMP_EST[imp],tem:imp!==2,titulo:imp===3?"Com estrela (tocar: tirar a estrela)":"Sem estrela (tocar: pôr a estrela)",
+        toggle:()=>{ if(UI.dProp==="class") UI.dProp=""; patchTask(id,{importance:imp===3?2:3}); }},
       {k:"etapas",ic:svg(IC_ETAPAS,15),txt:steps.length?`Etapas ${nDone}/${steps.length}`:"Etapas",tem:!!steps.length,titulo:"Etapas"+(steps.length?` · ${nDone} de ${steps.length}`:""),corpo:()=>[stepBox]},
       projTags.length?{k:"proj",ic:svg(ICON.user,15),txt:respNomes.length?respNomes.join(", "):"Responsáveis",tem:!!respNomes.length,titulo:"Projeto e responsáveis",
         corpo:()=>[crExtrasCampos(id,projTags,t),
@@ -2443,7 +2504,7 @@ function renderDetail(){
       projTags.length?{k:"coment",ic:svg(IC_COMENT,15),txt:"Comentários"+(nComent?" "+nComent:""),tem:nComent>0,titulo:"Comentários",corpo:()=>[comentSection(id)]}:null
     ].filter(Boolean);
     const abre=k=>{ UI.dProp=UI.dProp===k?"":k; if(UI.dProp!=="lemb"&&UI.remPick===id){ UI.remPick=null; UI.remPickVal=null; } UI.forceDetail=true; renderDetail(); };
-    const chips=h("div",{class:"d-pchips"},myDayRow(id),...itens.map(x=>h("button",{class:"pc"+(x.tem?" tem":"")+(sel===x.k?" open":""),"aria-expanded":sel===x.k?"true":"false",title:x.titulo,onclick:()=>abre(x.k)},x.ic,h("span",{},x.txt))));
+    const chips=h("div",{class:"d-pchips"},myDayRow(id),...itens.map(x=>h("button",{class:"pc"+(x.tem?" tem":"")+(sel===x.k?" open":""),"aria-expanded":sel===x.k?"true":"false",title:x.titulo,onclick:()=>x.toggle?x.toggle():abre(x.k)},x.ic,h("span",{},x.txt))));
     const aberto=itens.find(x=>x.k===sel);
     return h("div",{class:"field d-mais"},h("span",{class:"lbl"},"Mais propriedades · toque para ver ou mudar"),chips,
       aberto?h("div",{class:"d-pedit"},h("div",{class:"d-pedit-h"},h("span",{},aberto.titulo),h("button",{class:"icon-btn","aria-label":"Fechar "+aberto.titulo,onclick:()=>abre(aberto.k)},svg(ICON.x,15))),...aberto.corpo()):null);
@@ -2686,7 +2747,8 @@ function openModal(title,body,actions,o){
   const root=$("#modalRoot");
   const close=()=>root.replaceChildren();
   const topo=!!(o&&o.fecharNoTopo);   // v41: botão fechar (×) em cima, à direita, no lugar do "Fechar" de baixo
-  const bg=h("div",{class:"modal-bg",onclick:e=>{if(e.target===bg)close();}},
+  const soNoX=!!(o&&o.soNoX);   // v50: tocar/clicar fora da janela não fecha (fecha no ×)
+  const bg=h("div",{class:"modal-bg",onclick:e=>{if(e.target===bg&&!soNoX)close();}},
     h("div",{class:"modal",role:"dialog","aria-label":title},
       topo?h("div",{class:"modal-top"},h("h3",{},title),h("button",{class:"icon-btn","aria-label":"Fechar",title:"Fechar",onclick:close},svg(ICON.x,20))):h("h3",{},title),body,
       actions.length||!topo?h("div",{class:"row-end"},...actions.map(a=>h("button",{class:"btn"+(a.cls?" "+a.cls:""),onclick:()=>{ if(a.run()!==false) close(); }},a.label)),topo?null:h("button",{class:"btn",onclick:close},"Fechar")):null));
@@ -3926,7 +3988,7 @@ function openMailCrono(tag,opt={}){
     servidor?h("p",{class:"mail-note"},(anexo?"“Enviar agora” envia daqui mesmo, pelo servidor, com o cronograma no corpo do e-mail, o PDF anexado e os destinatários marcados.":"“Enviar agora” envia daqui mesmo, pelo servidor, para os destinatários marcados.")+(conta?" Respostas vão para "+conta+".":""))
       :(CFG.url?h("p",{class:"mail-note"},"Para enviar direto daqui"+(anexo?", já com o cronograma no corpo do e-mail e o PDF anexado,":"")+" entre na sua conta (Configurações › Sincronização e backup)."):null),
     h("p",{class:"mail-note"},(servidor?"“Abrir no Gmail” abre":"Abre")+" o Gmail no navegador, na conta "+(contaGmail()||"informada em Configurações › Meus dados")+", com destinatários, assunto e mensagem preenchidos."+(anexo?" O Gmail não aceita anexo pelo link: o PDF é baixado ao mesmo tempo para você anexá-lo (se o download não acontecer, use “Exportar PDF”).":""))),
-    acoes);
+    acoes,{fecharNoTopo:true,soNoX:true});   // v50: só fecha no × (clicar fora da janela não fecha mais sem querer)
 }
 
 /* ---- Modo de edição do cronograma (rascunho; só grava ao salvar) ---- */
@@ -4079,7 +4141,9 @@ function renderAlarms(){
       h("div",{class:"alarm-top"},svg(ICON.bell,20),h("div",{},h("div",{class:"alarm-title"},t.title),h("div",{class:"alarm-time"},"Lembrete · "+fmtRemind(t.remindAt)))),
       h("div",{class:"row-end"},
         h("button",{class:"btn small primary",onclick:()=>{dropAlarm(id,true);select(id);}},"Abrir"),
-        h("button",{class:"btn small",onclick:()=>{ const d=new Date(Date.now()+10*60e3); d.setSeconds(0,0); dropAlarm(id,false); patchTask(id,{remindAt:d.toISOString()}); toast("Adiado para "+hm(d)); }},"Adiar 10 min"),
+        // v50: lembrar de novo em X horas (Configurações › Adiar lembretes; padrão 1h) ou amanhã às 9:00 (era "Adiar 10 min")
+        h("button",{class:"btn small",onclick:()=>{ const d=new Date(Date.now()+adiarHoras()*3600e3); d.setSeconds(0,0); dropAlarm(id,false); patchTask(id,{remindAt:d.toISOString()}); toast("Lembrete: "+fmtRemind(d.toISOString())); }},"Em "+adiarHoras()+"h"),
+        h("button",{class:"btn small",onclick:()=>{ const d=addDays(new Date(),1); d.setHours(9,0,0,0); dropAlarm(id,false); patchTask(id,{remindAt:d.toISOString()}); toast("Lembrete: "+fmtRemind(d.toISOString())); }},"Amanhã 9:00"),
         h("button",{class:"btn small",onclick:()=>{dropAlarm(id,true);toggleDone(id);}},"Concluir"),
         h("button",{class:"btn small",onclick:()=>dropAlarm(id,true)},"OK")));
   }));
@@ -4358,7 +4422,7 @@ function keysSection(){
 function refreshConfig(){ const b=$("#cfgBody"); if(b) b.replaceWith(configBody()); }
 function openConfig(){ openModal("Configurações",configBody(),[],{fecharNoTopo:true}); }
 /* versão do app (igual à do sw.js: APP_VER "v20" ↔ VERSION "agenda-v20") */
-const APP_VER="v49";
+const APP_VER="v50";
 async function checkUpdate(btn){
   if(!navigator.onLine){ toast("Sem internet: conecte-se para procurar atualização."); return; }
   const old=btn.textContent; btn.disabled=true; btn.textContent="Procurando…";
@@ -4405,6 +4469,10 @@ function configBody(){
       h("button",{class:"btn",onclick:()=>openSettings()},"Sincronização e backup"),
       h("button",{class:"btn",onclick:()=>openImport()},"Importar lista de tarefas"))));
   box.append(notifCfgSec());
+  // v50: intervalo padrão do botão "Em Xh" da janela do lembrete (alarme); fica na conta (meta/perfil), vale em todos os aparelhos
+  box.append(h("div",{class:"settings-sec",id:"setAdiar"},h("h4",{},"Adiar lembretes"),
+    h("p",{},"Na janela do lembrete, “Em Xh” lembra de novo depois deste intervalo (a outra opção é “Amanhã 9:00”)."),
+    h("div",{},h("span",{class:"seg"},ADIAR_HORAS.map(x=>h("button",{class:adiarHoras()===x?"on":"",onclick:()=>{ if(adiarHoras()===x) return; setPerfilOpts({adiarH:x}); refreshConfig(); renderSettingsIfOpen(); renderAlarms(); toast("Intervalo entre lembretes: "+x+"h"); }},x+"h"))))));
   box.append(emailCfgSec());
   box.append(h("div",{class:"settings-sec"},h("h4",{},"Tela inicial"),
     h("p",{},"Tela mostrada ao abrir o app, no celular ao desbloquear a tela, e pelo botão “Início” das telas de grupo e de projeto. No computador, o app continua na tela em que estava."),
