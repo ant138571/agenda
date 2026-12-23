@@ -22,6 +22,13 @@
  * para o link "Abrir"). Destino: o e-mail de Meus dados (perfil.email) ou, sem ele, o e-mail da conta.
  * O aviso diário é marcado em push_sent (doc_id "aviso-diario", remind_at = data) para sair uma vez por dia.
  *
+ * Relatório semanal e avisos de prazo (v51), para o dono (meta/perfil: avSemanal, avVencer, avDias, avAtraso) e para cada
+ * membro da equipe (projects/<grupo>, membros[].avisos: {semanal, vencer, atraso, dias}):
+ *   semanal — toda segunda-feira; vencer — uma vez por tarefa e prazo, quando faltam "dias" (padrão 3) ou menos;
+ *   atraso — uma vez por tarefa e prazo, depois do vencimento. Saem a partir da hora de emailHora (padrão 7h), no máximo
+ *   um e-mail de cada tipo por pessoa e dia, em lotes de AV_LOTE pessoas por minuto. Controle em push_sent: "avisos-equipe"
+ *   (conta terminada no dia), "avisos/<e-mail>" (pessoa atendida no dia), "av-prazo|av-atraso/<e-mail>/<tarefa>" (já avisada).
+ *
  * Sem bibliotecas externas: a criptografia do Web Push (RFC 8291 / aes128gcm) e a assinatura VAPID
  * (RFC 8292 / ES256) usam só a WebCrypto do próprio Deno.
  */
@@ -145,12 +152,12 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 export const emailConfigurado = (env) => !!((env.GAS_URL && env.GAS_SECRET) || (env.BREVO_API_KEY && env.BREVO_SENDER));
 const permitidos = (env) => String(env.ENVIO_USUARIOS || "").split(/[,;\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
 
-async function enviarEmail(env, f, para, assunto, texto, html) {
+async function enviarEmail(env, f, para, assunto, texto, html, replyTo) {
   const nome = oneLine(env.SENDER_NAME || env.BREVO_SENDER_NAME || "Agenda de Tarefas").slice(0, 70);
   if (env.GAS_URL && env.GAS_SECRET) {
     if (!GAS_RE.test(env.GAS_URL.trim())) throw new Error("O segredo GAS_URL não é um endereço de app da Web do Google (…/macros/s/…/exec).");
     const res = await f(env.GAS_URL.trim(), { method: "POST", redirect: "follow", headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ segredo: env.GAS_SECRET, to: [para], name: nome, subject: assunto, text: texto, ...(html ? { html } : {}) }) });
+      body: JSON.stringify({ segredo: env.GAS_SECRET, to: [para], name: nome, subject: assunto, text: texto, ...(html ? { html } : {}), ...(replyTo ? { replyTo } : {}) }) });
     const txt = await res.text(); let j = null; try { j = JSON.parse(txt); } catch { /* página de erro do Google */ }
     if (!j) throw new Error("O script do Google não respondeu como esperado (guia ENVIO-EMAIL).");
     if (!j.ok) throw new Error(j.error ? `Google: ${j.error}` : "O Google recusou o envio.");
@@ -158,7 +165,7 @@ async function enviarEmail(env, f, para, assunto, texto, html) {
   }
   if (env.BREVO_API_KEY && env.BREVO_SENDER) {
     const res = await f(BREVO_URL, { method: "POST", headers: { "api-key": env.BREVO_API_KEY, "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ sender: { name: nome, email: env.BREVO_SENDER }, to: [{ email: para }], subject: assunto, textContent: texto, ...(html ? { htmlContent: html } : {}) }) });
+      body: JSON.stringify({ sender: { name: nome, email: env.BREVO_SENDER }, to: [{ email: para }], subject: assunto, textContent: texto, ...(html ? { htmlContent: html } : {}), ...(replyTo ? { replyTo: { email: replyTo } } : {}) }) });
     if (!res.ok) throw new Error(`O Brevo recusou o envio (código ${res.status}).`);
     return;
   }
@@ -215,6 +222,9 @@ function occursOn(t, key) {
 const recClosed = (t, key) => (t.doneDates || []).includes(key) || (t.skipDates || []).includes(key);
 const recOn = (t, key) => isRec(t) && !t.done && (key === t.due || (key > t.due && occursOn(t, key) && !recClosed(t, key)));
 
+/* v51: tarefa de projeto com repetição diária vale todo dia, também antes do prazo (mesma regra do app: diariaProj) */
+const diariaProj = (t, key, projetos) => isRec(t) && !t.done && t.repeat.freq === "daily" && (t.tags || []).some((g) => projetos[g]) && !recClosed(t, key);
+
 /* "minhas" tarefas (mesma regra do app: isMine) — sem responsável ou com "eu" entre os responsáveis */
 function ehMinha(t, id, projetos) {
   let outro = false;
@@ -249,7 +259,7 @@ export function tarefasDoAviso(rows, td) {
   for (const t of tarefas) {
     if (!t || typeof t.title !== "string" || t.done === true || !ehMinha(t, t.id, projetos)) continue;
     const myDay = typeof t.myDay === "string" ? t.myDay : "";
-    if (isRec(t)) { if (myDay !== "no:" + td && (recOn(t, td) || myDay === td)) hoje.push(t); continue; }
+    if (isRec(t)) { if (myDay !== "no:" + td && (recOn(t, td) || diariaProj(t, td, projetos) || myDay === td)) hoje.push(t); continue; }
     if (myDay === td || (t.due === td && myDay !== "no:" + td)) hoje.push(t);
     else if (typeof t.due === "string" && t.due < td) atrasadas.push(t);
   }
@@ -332,9 +342,128 @@ async function avisosDiarios(env, f, agora = new Date()) {
   return n;
 }
 
+/* ================= Relatório semanal e avisos de prazo (v51) ================= */
+const AV_LOTE = 4;   // pessoas atendidas por execução (o agendador roda a cada minuto; cada e-mail leva alguns segundos)
+const DUE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const maisDias = (k, n) => new Date(parseYmd(k).getTime() + n * 864e5).toISOString().slice(0, 10);
+const diasDe = (n) => Number.isInteger(n) && n >= 1 && n <= 15 ? n : 3;
+const urlOk = (u) => typeof u === "string" && /^https:\/\/[^\s"'<>]+$/.test(u) && u.length <= 1000 ? u : "";
+const opcoes = (a) => ({ semanal: a.semanal === true, vencer: a.vencer === true, atraso: a.atraso === true, dias: diasDe(a.dias) });
+const alguma = (o) => o.semanal || o.vencer || o.atraso;
+/* quem recebe e quais tarefas: [{email, nome, dono, itens:[{t, projeto, op}]}]; a mesma pessoa em vários projetos = um e-mail só */
+export function destinatarios(rows, perfil, emailDono) {
+  const projetos = {}, tarefas = [];
+  for (const r of rows) {
+    if (!r.data || typeof r.data !== "object") continue;
+    if (r.id.startsWith("projects/")) projetos[r.id.slice(9)] = r.data;
+    else if (r.id.startsWith("tasks/") && typeof r.data.title === "string") tarefas.push({ ...r.data, id: r.id.slice(6) });
+  }
+  const nomeProj = (g) => String((projetos[g] && projetos[g].titulo) || g), out = [], porMail = new Map();
+  const meu = opcoes({ semanal: perfil.avSemanal, vencer: perfil.avVencer, atraso: perfil.avAtraso, dias: perfil.avDias });
+  if (emailDono && alguma(meu)) out.push({ email: emailDono, nome: "", dono: true,
+    itens: tarefas.filter((t) => ehMinha(t, t.id, projetos)).map((t) => ({ t, projeto: (t.tags || []).filter((g) => projetos[g]).map(nomeProj).join(", "), op: meu })) });
+  for (const [g, p] of Object.entries(projetos)) for (const m of Array.isArray(p.membros) ? p.membros : []) {
+    if (!m || m.id === "eu" || typeof m.email !== "string" || !EMAIL_RE.test(m.email.trim()) || !m.avisos || typeof m.avisos !== "object") continue;
+    const op = opcoes(m.avisos); if (!alguma(op)) continue;
+    const k = m.email.trim().toLowerCase();
+    if (!porMail.has(k)) { const d = { email: m.email.trim(), nome: String(m.nome || "").trim(), dono: false, itens: [] }; porMail.set(k, d); out.push(d); }
+    const d = porMail.get(k), atrib = p.atrib && typeof p.atrib === "object" ? p.atrib : {};
+    for (const t of tarefas) if ((t.tags || []).includes(g) && Array.isArray(atrib[t.id]) && atrib[t.id].includes(m.id)) d.itens.push({ t, projeto: nomeProj(g), op });
+  }
+  return out;
+}
+/* tarefas de cada aviso, para uma pessoa; ja = Set das já avisadas ("av-prazo/<tarefa>|<prazo>") */
+export function separar(d, td, ja) {
+  const seg = parseYmd(td).getUTCDay() === 1, ate = maisDias(td, 6), corte = maisDias(td, -7);
+  const vencer = [], atraso = [], sem = { atrasadas: [], semana: [], demais: [], feitas: [] }, v = { a: new Set(), s: new Set() };
+  for (const it of d.itens) {
+    const t = it.t, due = typeof t.due === "string" && DUE_RE.test(t.due) ? t.due : "";
+    if (!t.done && due && !v.a.has(t.id)) {
+      // repetição diária/dias úteis não gera aviso de “para vencer” (seria um por dia)
+      if (it.op.vencer && due >= td && due <= maisDias(td, it.op.dias) && !(isRec(t) && ["daily", "weekdays"].includes(t.repeat.freq)) && !ja.has(`av-prazo/${t.id}|${due}`)) { vencer.push(it); v.a.add(t.id); }
+      if (it.op.atraso && due < td && !ja.has(`av-atraso/${t.id}|${due}`)) { atraso.push(it); v.a.add(t.id); }
+    }
+    if (seg && it.op.semanal && !v.s.has(t.id)) {
+      v.s.add(t.id);
+      const feitaEm = isRec(t) ? t.lastDoneAt : t.done ? t.doneAt : null;
+      if (feitaEm && !isNaN(Date.parse(feitaEm)) && hojeBR(new Date(feitaEm)) >= corte) sem.feitas.push(it);
+      if (!t.done) (!due ? sem.demais : due < td ? sem.atrasadas : due <= ate ? sem.semana : sem.demais).push(it);
+    }
+  }
+  const ord = (a, b) => String(a.t.due || "9").localeCompare(String(b.t.due || "9")) || String(a.t.title).localeCompare(String(b.t.title), "pt-BR");
+  for (const l of [vencer, atraso, sem.atrasadas, sem.semana, sem.demais, sem.feitas]) l.sort(ord);
+  return { vencer, atraso, sem: seg && d.itens.some((i) => i.op.semanal) ? sem : null };
+}
+/* texto e HTML de um e-mail: [[título, itens, cor?]] */
+export function avisoCorpo(d, intro, blocos, link, td) {
+  const falta = (due) => { const n = Math.round((parseYmd(due) - parseYmd(td)) / 864e5); return n < 0 ? `atrasada há ${-n} dia${n === -1 ? "" : "s"}` : n === 0 ? "vence hoje" : n === 1 ? "vence amanhã" : `faltam ${n} dias`; };
+  const info = (i, feita) => [i.projeto, i.t.due && !feita ? `prazo ${diaCurto(i.t.due)} (${falta(i.t.due)})` : ""].filter(Boolean).join(" · ");
+  const ola = d.nome ? `Olá, ${oneLine(d.nome)}!` : "Olá!", vis = blocos.filter((b) => b[1].length), LIM = 60;
+  const fim = d.dono ? "Para mudar ou desligar: Configurações › Lembretes e avisos por e-mail." : "Para deixar de receber estes avisos, responda a este e-mail e peça à coordenação do projeto.";
+  const botao = d.dono ? "Abrir a agenda" : "Abrir minhas tarefas";
+  const texto = [ola, "", intro, "", ...vis.flatMap(([tit, l, , feita]) => [`${tit.toUpperCase()} (${l.length})`, ...l.slice(0, LIM).map((i) => "• " + oneLine(i.t.title) + (info(i, feita) ? " — " + info(i, feita) : "")), ...(l.length > LIM ? [`… e mais ${l.length - LIM}`] : []), ""]),
+    ...(link ? [`${botao}: ${link}`, ""] : []), fim].join("\n");
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1f2328;max-width:600px"><p>${esc(ola)}</p><p>${esc(intro)}</p>` +
+    vis.map(([tit, l, cor, feita]) => `<h3 style="margin:16px 0 6px;font-size:15px;color:${cor || "#1f2328"}">${esc(tit)} (${l.length})</h3><ul style="padding-left:20px;margin:0">${l.slice(0, LIM).map((i) => `<li style="margin:5px 0">${esc(oneLine(i.t.title))}${info(i, feita) ? `<br><span style="color:#666;font-size:12.5px">${esc(info(i, feita))}</span>` : ""}</li>`).join("")}</ul>${l.length > LIM ? `<p style="color:#666">… e mais ${l.length - LIM}</p>` : ""}`).join("") +
+    (link ? `<p style="margin-top:18px"><a href="${esc(link)}" style="background:#F0643C;color:#fff;text-decoration:none;padding:8px 14px;border-radius:8px">${botao}</a></p>` : "") + `<p style="color:#888;font-size:12px;margin-top:18px">${esc(fim)}</p></div>`;
+  return { texto, html };
+}
+async function marcar(env, f, uid, docs) {
+  if (docs.length) await rest(env, f, "POST", "push_sent", docs.map(([doc_id, remind_at]) => ({ user_id: uid, doc_id, remind_at })), { Prefer: "resolution=ignore-duplicates,return=minimal" });
+}
+export async function avisosPrazos(env, f, agora = new Date()) {
+  if (!emailConfigurado(env) || !permitidos(env).length) return 0;
+  const td = hojeBR(agora), hora = horaBR(agora);
+  if (hora < 5) return 0;
+  const [donos, perfis, prontas] = await Promise.all([
+    rest(env, f, "GET", "docs?select=user_id&id=like.projects/*&deleted=is.false"),
+    rest(env, f, "GET", "docs?select=user_id,data&id=eq.meta%2Fperfil&deleted=is.false"),
+    rest(env, f, "GET", `push_sent?select=user_id&doc_id=eq.avisos-equipe&remind_at=eq.${td}`)]);
+  const pf = Object.fromEntries((perfis || []).map((r) => [r.user_id, r.data && typeof r.data === "object" ? r.data : {}])), feitas = new Set((prontas || []).map((r) => r.user_id));
+  let vagas = AV_LOTE, n = 0;
+  for (const uid of new Set([...(donos || []), ...(perfis || [])].map((r) => r.user_id))) {
+    if (!UUID.test(uid) || feitas.has(uid)) continue;
+    const p = pf[uid] || {}, h = Number.isInteger(p.emailHora) && p.emailHora >= 5 && p.emailHora <= 10 ? p.emailHora : 7;
+    if (hora < h) continue;
+    const emailDono = await destinoDe(env, f, uid, p);   // vazio = conta fora de ENVIO_USUARIOS: não envia nada em nome dela
+    const lista = emailDono ? destinatarios(await docsDe(env, f, uid), p, emailDono) : [];
+    let marcas = [];
+    if (lista.length) for (let off = 0; ; off += 1000) {
+      const l = (await rest(env, f, "GET", `push_sent?select=doc_id,remind_at&user_id=eq.${uid}&doc_id=like.av*&order=doc_id.asc,remind_at.asc&limit=1000&offset=${off}`)) || [];
+      marcas.push(...l); if (l.length < 1000) break;
+    }
+    let faltou = false;
+    for (const d of lista) {
+      const mail = d.email.toLowerCase(), quem = `avisos/${d.dono ? "eu" : mail}`, chave = d.dono ? "eu" : mail;
+      if (marcas.some((m) => m.doc_id === quem && m.remind_at === td)) continue;
+      const ja = new Set(marcas.flatMap((m) => ["av-prazo", "av-atraso"].filter((k) => m.doc_id.startsWith(`${k}/${chave}/`)).map((k) => `${k}/${m.doc_id.slice(k.length + chave.length + 2)}|${m.remind_at}`)));
+      const { vencer, atraso, sem } = separar(d, td, ja), temSem = sem && Object.values(sem).some((l) => l.length);
+      if (!vencer.length && !atraso.length && !temSem) continue;
+      if (vagas <= 0) { faltou = true; break; }
+      vagas--;
+      await marcar(env, f, uid, [[quem, td]]);   // antes de enviar: se falhar, não repete a cada minuto (tenta no dia seguinte)
+      const link = d.dono ? appLink(p, "") : urlOk(p.equipeUrl), resp = d.dono ? "" : emailDono;
+      try {
+        if (vencer.length || atraso.length) {
+          const c = avisoCorpo(d, vencer.length && atraso.length ? "Há tarefas atrasadas e outras perto do prazo." : atraso.length ? "Estas tarefas passaram do prazo." : "Estas tarefas estão perto do prazo.", [["Atrasadas", atraso, "#c0392b"], ["Para vencer", vencer]], link, td);
+          await enviarEmail(env, f, d.email, [atraso.length ? `${atraso.length} atrasada${atraso.length > 1 ? "s" : ""}` : "", vencer.length ? `${vencer.length} para vencer` : ""].filter(Boolean).join(" e ").replace(/^/, "Tarefas: "), c.texto, c.html, resp); n++;
+          await marcar(env, f, uid, [...vencer.map((i) => [`av-prazo/${chave}/${i.t.id}`, i.t.due]), ...atraso.map((i) => [`av-atraso/${chave}/${i.t.id}`, i.t.due])]);
+        }
+        if (temSem) {
+          const c = avisoCorpo(d, `Resumo das suas tarefas na semana de ${diaCurto(td)} a ${diaCurto(maisDias(td, 6))}.`, [["Atrasadas", sem.atrasadas, "#c0392b"], ["Prazo nesta semana", sem.semana], ["Demais tarefas abertas", sem.demais], ["Concluídas nos últimos 7 dias", sem.feitas, "#2F9E5F", true]], link, td);
+          await enviarEmail(env, f, d.email, `Relatório semanal de tarefas · ${diaCurto(td)}`, c.texto, c.html, resp); n++;
+        }
+      } catch (e) { console.error("aviso de prazo falhou", e?.message || e); }
+    }
+    if (!faltou) await marcar(env, f, uid, [["avisos-equipe", td]]);
+    if (vagas <= 0) break;
+  }
+  return n;
+}
+
 export async function dispatch(env, f = fetch) {
   const rows = (await rest(env, f, "POST", "rpc/lembretes_pendentes", {})) || [];
-  let sent = 0, emails = 0, avisos = 0;
+  let sent = 0, emails = 0, avisos = 0, prazos = 0;
   if (rows.length) {
     const subs = await subsOf(env, f, [...new Set(rows.map((r) => r.user_id))]);
     for (const r of rows) {
@@ -347,9 +476,12 @@ export async function dispatch(env, f = fetch) {
     try { emails = await lembretesPorEmail(env, f, rows); } catch (e) { console.error("lembretes por e-mail", e?.message || e); }
   }
   try { avisos = await avisosDiarios(env, f); } catch (e) { console.error("avisos diários", e?.message || e); }
-  const old = new Date(Date.now() - 7 * 86400e3).toISOString();
-  await rest(env, f, "DELETE", `push_sent?sent_at=lt.${encodeURIComponent(old)}`, undefined, { Prefer: "return=minimal" });
-  return { due: rows.length, sent, emails, avisos };
+  try { prazos = await avisosPrazos(env, f); } catch (e) { console.error("avisos de prazo", e?.message || e); }
+  const old = new Date(Date.now() - 7 * 86400e3).toISOString(), old2 = new Date(Date.now() - 400 * 86400e3).toISOString();
+  await rest(env, f, "DELETE", `push_sent?sent_at=lt.${encodeURIComponent(old)}&doc_id=not.like.av-*`, undefined, { Prefer: "return=minimal" });
+  // v51: as tarefas já avisadas ficam guardadas por mais tempo (senão o mesmo aviso sairia de novo depois de 7 dias)
+  await rest(env, f, "DELETE", `push_sent?sent_at=lt.${encodeURIComponent(old2)}`, undefined, { Prefer: "return=minimal" });
+  return { due: rows.length, sent, emails, avisos, prazos };
 }
 
 async function userFromToken(env, f, token) {
