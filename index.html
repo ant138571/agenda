@@ -711,6 +711,16 @@ body.has-bulk .content{padding-bottom:110px}
 /* telas de grupo e de projeto: botão Início (tela inicial de Configurações) no lugar do botão Selecionar */
 @media (max-width:860px){ #homeTopBtn .msel-lbl{display:none} #homeTopBtn{width:44px;height:44px;border-radius:14px;justify-content:center;padding:0;order:2} }
 @media (max-width:860px){ .bulk{left:10px;right:10px;transform:none;max-width:none;flex-wrap:wrap;justify-content:center;overflow:visible} .bulk-n{flex-basis:100%;text-align:center;padding:4px 0 2px} .bulk-sep{display:none} #mselBtn{order:2} body.has-bulk .toast{bottom:calc(150px + env(safe-area-inset-bottom,0px))} body.has-bulk .content{padding-bottom:170px} }
+/* v52: grupos e histórico das declarações */
+.dc-desm{display:block;border:0;background:none;padding:4px 0;color:var(--accent-text);font-size:12px;font-weight:700;text-decoration:underline;cursor:pointer}
+.dc-g{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px} .dc-g select{flex:1 1 200px;min-width:0;max-width:420px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.dc-sit{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere} .dc-tab td:last-child{white-space:nowrap;text-align:right} .dc-tab td:first-child{min-width:110px}
+.dc-ac{display:inline-flex;gap:4px} .dc-ac .btn{padding:5px 8px;min-height:0}
+.dc-h{border-top:1px solid var(--line);padding:12px 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap} .dc-h>div:first-child{flex:1 1 220px;min-width:0;overflow-wrap:anywhere} .dc-h small{display:block;color:var(--muted);font-size:12.5px}
+.dc-est>.dc-h{padding:8px 0 8px 12px} .dc-est{border-top:1px solid var(--line);padding:12px 0} .dc-est>strong{display:block;overflow-wrap:anywhere} .dc-est>strong span{font-weight:400;color:var(--muted);font-size:13px}
+.dc-busca{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel);width:100%;box-sizing:border-box}
+.dc-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-height:60vh;overflow-y:auto;padding:2px} .dc-form .field{min-width:0} .dc-form input{width:100%;box-sizing:border-box}
+@media (max-width:560px){ .dc-form{grid-template-columns:1fr} }
 /* v51: prazos da equipe, avisos dos membros, aviso de versão nova, declarações */
 .pn-late{color:var(--danger);font-size:12px;font-weight:700}
 .pn-head.team>span:first-child{color:var(--accent-text)}
@@ -1123,7 +1133,7 @@ async function pullChanges(){
   const since=new Date(Math.max(0,(S.lastPull||0)-120000)).toISOString();
   let from=0, max=S.lastPull||0, changed=false;
   for(;;){
-    const {data,error}=await S.sb.from("docs").select("id,data,deleted,updated_at").gt("updated_at",since).order("updated_at",{ascending:true}).range(from,from+999);
+    const {data,error}=await S.sb.from("docs").select("id,data,deleted,updated_at").gt("updated_at",since).not("id","like","aac/%").order("updated_at",{ascending:true}).range(from,from+999);
     if(error) throw error;
     for(const r of data){ applyToServer({op:r.deleted?"delete":"set",path:r.id,data:r.data}); max=Math.max(max,tsOf(r.updated_at)); changed=true; }
     if(data.length<1000) break; from+=1000;
@@ -1191,6 +1201,7 @@ function initClient(){
   }catch(e){ S.sb=null; S.lastError="Endereço ou chave do Supabase inválidos."; updateSync(); return; }
   S.sb.auth.onAuthStateChange((ev,session)=>{
     S.user=session?session.user:null;
+    if(AAC.uid&&(!S.user||S.user.id!==AAC.uid)) aacZera();   // v52: histórico das declarações sai da memória ao sair ou trocar de conta
     if(S.user){ ownerCheck(S.user.id); pedirPersistencia(); }
     setTimeout(()=>{ updateSync(); renderSettingsIfOpen(); if(S.user){ sync(); ensurePush(); rtStart(); } else { rtStop(); if(rollPending){ rollPending=false; rollOver(); } } },0);
   });
@@ -4236,8 +4247,8 @@ function declLerPlanilha(ab){
   const col={}; rows[0].forEach((x,i)=>{ const k=declKey(x); for(const f in DECL_CAMPOS) if(DECL_CAMPOS[f].includes(k)) col[f]=i; });
   return rows.slice(1).filter(r=>r.some(c=>String(c).trim()!=="")).map(r=>{
     const data={}; for(const f in DECL_CAMPOS) data[f]=col[f]!==undefined?r[col[f]]:"";
-    if(!data.dataDeclaracao||String(data.dataDeclaracao).trim()==="") data.dataDeclaracao=new Date();
-    return {data,errors:Object.keys(DECL_ROTULOS).filter(f=>data[f]===undefined||String(data[f]).trim()==="").map(f=>DECL_ROTULOS[f])};
+    const auto=!data.dataDeclaracao||String(data.dataDeclaracao).trim()===""; if(auto) data.dataDeclaracao=new Date();
+    return {data,auto,errors:Object.keys(DECL_ROTULOS).filter(f=>data[f]===undefined||String(data[f]).trim()==="").map(f=>DECL_ROTULOS[f])};
   });
 }
 /* ---------- PDF (mesmo desenho do gerador) ---------- */
@@ -4302,6 +4313,55 @@ async function declImportar(file,k){
   }
   return {[k]:await reduzLogo(file)};
 }
+/* ---------- grupos e histórico (v52) ----------
+   aac/g/<id> grupo {nome, semestre, assunto?, mensagem?} · aac/d/<id> declaração de um estudante {g, …campos da planilha, prof, emissoes}
+   aac/p/<hash> dados do professor usados numa emissão (para reemitir igual). Ficam só na tabela docs do Supabase: são lidos ao abrir
+   a tela, vivem na memória e nunca entram na cópia local, na fila offline nem no backup .json (têm CPF e e-mail de estudantes). */
+const AAC={ok:false,p:null,erro:"",uid:"",grupos:new Map(),decls:new Map(),profs:new Map()};
+const AAC_CAMPOS=Object.keys(DECL_CAMPOS), AAC_PROF=["nome","cpf","cargo","funcao","cidade","instituicao","rodape","assinatura","cabecalho"];
+const aacLog=()=>!!(S.sb&&S.user);
+const aacStr=(v,n)=>String(v??"").slice(0,n||300);
+function cleanAacGrupo(d){ d=d&&typeof d==="object"?d:{}; const o={nome:aacStr(d.nome,120)||"Sem nome",semestre:aacStr(d.semestre,30),createdAt:aacStr(d.createdAt,40)};
+  for(const k of ["assunto","mensagem"]) if(typeof d[k]==="string") o[k]=d[k].slice(0,DECL_MAX[k]); return o; }
+function cleanAacDecl(d){ d=d&&typeof d==="object"?d:{}; const o={g:aacStr(d.g,60),createdAt:aacStr(d.createdAt,40)};
+  for(const k of AAC_CAMPOS) o[k]=aacStr(d[k],k==="descricao"?10000:300);
+  if(typeof d.prof==="string"&&/^[0-9a-f]{16,64}$/.test(d.prof)) o.prof=d.prof;
+  o.emissoes=(Array.isArray(d.emissoes)?d.emissoes:[]).filter(e=>e&&typeof e.em==="string").slice(-50).map(e=>({em:e.em.slice(0,40),via:e.via==="email"?"email":"pdf",para:aacStr(e.para,200),data:aacStr(e.data,60),prof:aacStr(e.prof,64),...(e.manual===true?{manual:true}:{}),...(e.fixou===true?{fixou:true}:{})})); return o; }
+function aacZera(){ AAC.ok=false; AAC.p=null; AAC.erro=""; AAC.uid=""; AAC.grupos.clear(); AAC.decls.clear(); AAC.profs.clear(); if(DECL&&DECL.sair) DECL.sair(); }
+async function aacBusca(pref){ const out=[];
+  for(let f=0;;f+=1000){ const {data,error}=await S.sb.from("docs").select("id,data").eq("deleted",false).like("id",pref+"%").order("id",{ascending:true}).range(f,f+999); if(error) throw error;
+    out.push(...data); if(data.length<1000) return out; } }
+function aacLer(){ if(AAC.p) return AAC.p; const uid=S.user.id; AAC.erro="";
+  const p=AAC.p=(async()=>{ try{ const [g,d]=await Promise.all([aacBusca("aac/g/"),aacBusca("aac/d/")]); if(!S.user||S.user.id!==uid||AAC.p!==p) return;
+      AAC.grupos=new Map(g.map(r=>[r.id.slice(6),cleanAacGrupo(r.data)])); AAC.decls=new Map(d.map(r=>[r.id.slice(6),cleanAacDecl(r.data)])); AAC.ok=true; AAC.uid=uid; }
+    catch(e){ if(AAC.p===p) AAC.erro=navigator.onLine?String(e&&e.message||e):"sem internet"; }
+    finally{ if(AAC.p===p) AAC.p=null; } })();
+  return p; }
+/* grava direto no servidor (sem fila): só muda a tela depois de o servidor confirmar */
+async function aacGrava(l){ if(!aacLog()) throw new Error("entre na sua conta");
+  for(let i=0;i<l.length;i+=100){ const {error}=await S.sb.from("docs").upsert(l.slice(i,i+100).map(([id,data])=>({user_id:S.user.id,id,data,deleted:data===null})),{onConflict:"user_id,id"});
+    if(error) throw new Error(navigator.onLine?error.message||"o servidor recusou":"sem internet"); } }
+async function aacProfId(p){ const o={}; for(const k of AAC_PROF) o[k]=p[k]||"";
+  const h16=[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(o))))].slice(0,16).map(b=>b.toString(16).padStart(2,"0")).join("");
+  if(!AAC.profs.has(h16)){ await aacGrava([["aac/p/"+h16,o]]); AAC.profs.set(h16,o); } return h16; }
+async function aacProfDe(id){ if(!AAC.profs.has(id)){ const {data,error}=await S.sb.from("docs").select("id,data").eq("id","aac/p/"+id).eq("deleted",false).limit(1); if(error) throw error;
+    if(!data.length) throw new Error("os dados do professor daquela emissão não foram encontrados"); const o={}; for(const k of AAC_PROF) o[k]=aacStr(data[0].data[k],300000); AAC.profs.set(id,o); }
+  return AAC.profs.get(id); }
+const declErros=data=>Object.keys(DECL_ROTULOS).filter(f=>data[f]===undefined||String(data[f]).trim()==="").map(f=>DECL_ROTULOS[f]);
+const aacData=v=>declEhData(v)?ymd(v):String(v||"").trim();
+/* linha da tela → dados gravados; data da declaração vazia = ainda não emitida (fica a do dia da 1ª emissão) */
+function aacDe(r,g){ const o={g,createdAt:new Date().toISOString(),emissoes:[]}; for(const k of AAC_CAMPOS) o[k]=k==="dataDeclaracao"?(r.auto?"":aacData(r.data[k])):declCurta(r.data[k]); return cleanAacDecl(o); }
+function aacRow(id){ const d=AAC.decls.get(id), data={}; for(const k of AAC_CAMPOS) data[k]=d[k]; const auto=!d.dataDeclaracao;
+  data.dataDeclaracao=auto?new Date():DATA_ISO.test(d.dataDeclaracao)?parseYmd(d.dataDeclaracao):d.dataDeclaracao;
+  return {id,data,auto,errors:declErros(data)}; }
+const DATA_ISO=/^\d{4}-\d{2}-\d{2}$/;
+const aacDig=v=>{ const n=String(v||"").replace(/\D/g,"").replace(/^0+/,""); return n.length>=4?n:""; };
+const aacMesmo=(a,b)=>{ const u=aacDig(a.numeroUsp), c=aacDig(a.cpf); return (u&&u===aacDig(b.numeroUsp))||(c&&c===aacDig(b.cpf))||(!u&&!c&&fold(String(a.nome||""))===fold(String(b.nome||""))); };
+const aacHoras=v=>{ const n=parseFloat(String(v||"").replace(",",".")); return isFinite(n)?n:0; };
+const fmtH=n=>n.toLocaleString("pt-BR",{maximumFractionDigits:2})+" h";
+const aacDia=iso=>{ const d=new Date(iso); return isNaN(d)?"":declCurta(d); };
+const aacSit=d=>{ const e=d.emissoes||[], m=e.filter(x=>x.via==="email").pop(), p=e[e.length-1]; return m?`enviada em ${aacDia(m.em)} para ${m.para}${m.manual?" (marcada à mão)":""}`:p?`gerada em ${aacDia(p.em)}`:"não emitida"; };
+const aacGrupos=()=>[...AAC.grupos].map(([id,g])=>({id,...g})).sort((a,b)=>b.semestre.localeCompare(a.semestre,"pt-BR",{numeric:true})||a.nome.localeCompare(b.nome,"pt-BR",{numeric:true}));
 /* ---------- tela ---------- */
 let DECL=null;   // a tela é montada uma vez e mantida (planilha, resultados e envio não se perdem com a sincronização nem ao trocar de tela)
 const declOcupado=()=>!!(DECL&&(DECL.ocupado||DECL.rows.length));
@@ -4313,7 +4373,7 @@ function renderDecl(wrap){
   DECL.atualiza();
 }
 function declMontar(){
-  const D=DECL={rows:[],ocupado:false,enviando:false,urls:[],el:null,atualiza:null};
+  const D=DECL={rows:[],g:"",tab:"emitir",q:"",todos:false,ocupado:false,enviando:false,urls:[],el:null,atualiza:null};
   const passo=(n,t,sub,...k)=>h("section",{class:"dc-card"},h("h3",{},h("span",{class:"dc-n"},n),t),sub?h("p",{class:"mail-note"},sub):null,...k);
   const erro=e=>toast("Não foi possível: "+(e&&e.message||e));
   // 1 · modelo
@@ -4323,7 +4383,7 @@ function declMontar(){
     ws["!cols"]=hd.map(x=>({wch:Math.max(14,x.length+2)})); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,"Declarações"); XLSX.writeFile(wb,"modelo_declaracoes_ACOM.xlsx"); }catch(e){ erro(e); } }},"Baixar modelo (.xlsx)");
   // 2 · professor e assinatura (gravados na conta ao sair do campo)
   const campo=(k,id,rot,area)=>{ const i=h(area?"textarea":"input",{id,...(area?{}:{type:"text"}),maxlength:String(DECL_MAX[k])}); i.dataset.k=k;
-    i.addEventListener("change",()=>setDecl({[k]:k==="mensagem"||k==="rodape"?i.value:i.value.trim()})); return {i,el:h("div",{class:"field"+(area||k==="instituicao"||k==="assunto"?" dc-full":"")},h("label",{for:id},rot),i)}; };
+    i.addEventListener("change",()=>D.g&&(k==="assunto"||k==="mensagem")?textoGrupo(k,k==="mensagem"?i.value:i.value.trim()):setDecl({[k]:k==="mensagem"||k==="rodape"?i.value:i.value.trim()})); return {i,el:h("div",{class:"field"+(area||k==="instituicao"||k==="assunto"?" dc-full":"")},h("label",{for:id},rot),i)}; };
   const C={nome:campo("nome","dcNome","Nome completo"),cpf:campo("cpf","dcCpf","CPF"),cargo:campo("cargo","dcCargo","Cargo / vínculo (como aparece após o CPF, na frase de abertura)",true),
     funcao:campo("funcao","dcFuncao","Linha sob a assinatura"),
     cidade:campo("cidade","dcCidade","Cidade (antes da data)"),instituicao:campo("instituicao","dcInst","Instituição, com a sigla entre parênteses"),rodape:campo("rodape","dcRod","Rodapé (até 4 linhas; as duas primeiras em destaque)",true),
@@ -4342,8 +4402,10 @@ function declMontar(){
     return p; };
   // 3 · planilha
   const fIn=h("input",{type:"file",id:"dcFile",accept:".xlsx,.xls",hidden:true}), fNome=h("div",{class:"dc-fname"});
-  const ler=async f=>{ if(!f||D.ocupado) return; try{ await loadLib("xlsx.full.min.js","XLSX"); D.rows=declLerPlanilha(await f.arrayBuffer()); fNome.textContent=f.name; limpaLista(); pintaTabela();
-      if(!D.rows.length) toast("A planilha não tem linhas preenchidas."); }
+  const ler=async f=>{ if(!f||D.ocupado) return; try{ await loadLib("xlsx.full.min.js","XLSX"); const novas=declLerPlanilha(await f.arrayBuffer()); fNome.textContent=f.name;
+      if(!novas.length){ if(!D.g){ D.rows=[]; limpaLista(); pintaTabela(); } toast("A planilha não tem linhas preenchidas."); return; }
+      if(D.g){ adicionar(novas); return; }
+      D.rows=novas; limpaLista(); pintaTabela(); }
     catch(e){ toast("Não foi possível ler a planilha. Verifique se é um arquivo .xlsx válido. "+(e&&e.message||"")); } };
   fIn.addEventListener("change",()=>{ const f=fIn.files[0]; ler(f); fIn.value=""; });
   const drop=h("button",{class:"dc-drop",type:"button",onclick:()=>fIn.click()},"Clique ou arraste o arquivo .xlsx da turma",fNome);
@@ -4357,12 +4419,12 @@ function declMontar(){
   const progresso=(b,n,t)=>{ b.hidden=false; b.firstChild.style.width=Math.round(n/t*100)+"%"; };
   const nomes=rows=>{ const u={}; return rows.map(r=>{ const b=declSlug(r.data.nome); u[b]=(u[b]||0)+1; return `Declaracao_ACOM_${b}${u[b]>1?"_"+u[b]:""}.pdf`; }); };
   const bPrevia=h("button",{class:"btn",onclick:async()=>{ const p=pronto(); if(!p) return; const w=window.open("","_blank");
-    try{ await declCarregar(); const u=declPdf(validas()[0].data,p).output("bloburl"); if(w) w.location.href=u; else toast("O navegador bloqueou a nova janela."); }catch(e){ if(w) w.close(); erro(e); } }},"Pré-visualizar 1ª declaração");
+    try{ await declCarregar(); const u=(await pdfDe(validas()[0],p)).output("bloburl"); if(w) w.location.href=u; else toast("O navegador bloqueou a nova janela."); }catch(e){ if(w) w.close(); erro(e); } }},"Pré-visualizar 1ª declaração");
   const bGerar=h("button",{class:"btn primary",onclick:async()=>{ const p=pronto(); if(!p||D.ocupado) return; ocupa(true); limpaLista();
     try{ await declCarregar(); const zip=new JSZip(), rs=validas(), fn=nomes(rs);
-      for(let i=0;i<rs.length;i++){ const b=declPdf(rs[i].data,p).output("blob"); zip.file(fn[i],b); const u=URL.createObjectURL(b); D.urls.push(u);
+      for(let i=0;i<rs.length;i++){ const b=(await pdfDe(rs[i],p)).output("blob"); zip.file(fn[i],b); const u=URL.createObjectURL(b); D.urls.push(u);
         lista.append(h("div",{class:"dc-row"},h("span",{},String(rs[i].data.nome)),h("a",{href:u,download:fn[i]},"Baixar PDF"))); progresso(barra,i+1,rs.length); await new Promise(r=>setTimeout(r,0)); }
-      downloadFile(`declaracoes_ACOM_${today()}.zip`,await zip.generateAsync({type:"blob"}),"application/zip"); }catch(e){ erro(e); } finally{ ocupa(false); } }},"Gerar todas e baixar .zip");
+      downloadFile(`declaracoes_ACOM_${today()}.zip`,await zip.generateAsync({type:"blob"}),"application/zip"); await registrar(rs,p,"pdf"); }catch(e){ erro(e); } finally{ ocupa(false); } }},"Gerar todas e baixar .zip");
   // 5 · enviar por e-mail, uma a uma
   const destinos=h("div",{class:"pick-list"}), status=h("p",{class:"mail-note",role:"status"}), barraM=h("div",{class:"dc-bar",hidden:true},h("i",{}));
   const copia=h("input",{type:"checkbox",id:"dcCopia"}), copiaTxt=h("span",{}), notaM=h("p",{class:"mail-note"});
@@ -4384,9 +4446,10 @@ function declMontar(){
     if(D.ocupado) return; ocupa(true); D.enviando=true; let ok=0, falhas=0, seguidas=0; const todos=validas(), fn=nomes(todos);
     try{ await declCarregar();
       for(let i=0;i<sel.length;i++){ const r=sel[i]; r.env="indo"; r.msg="enviando…"; pintaDestinos(); status.textContent=`Enviando ${i+1} de ${sel.length}: ${declNome(r.data.nome)}…`;
-        try{ const pdf=declPdf(r.data,p).output("datauristring").split(",")[1];
-          await fnCall({method:"POST",body:JSON.stringify({to:[r.mail],subject:declTexto(p.assunto,r.data,p),text:declTexto(p.mensagem,r.data,p),filename:fn[todos.indexOf(r)],pdf,copia:comCopia,conta:conta(),nome:p.nome})},fnMailURL());
-          r.env="ok"; r.msg="enviada às "+hm(new Date()); r.sel=false; ok++; seguidas=0; }
+        try{ const x=await contexto(r,p), pdf=declPdf(x.data,x.prof).output("datauristring").split(",")[1];
+          await fnCall({method:"POST",body:JSON.stringify({to:[r.mail],subject:declTexto(p.assunto,r.data,x.prof),text:declTexto(p.mensagem,r.data,x.prof),filename:fn[todos.indexOf(r)],pdf,copia:comCopia,conta:conta(),nome:p.nome})},fnMailURL());
+          r.env="ok"; r.msg="enviada às "+hm(new Date()); r.sel=false; ok++; seguidas=0;
+          if(!await registrar([r],p,"email")) r.msg+=" (não ficou no histórico)"; }
         catch(e){ const m=String(e&&e.message||e); r.env="erro"; falhas++; seguidas++;
           r.msg=/^HTTP 404|not found/i.test(m)?"a função “cronograma-email” não está publicada (guia ENVIO-EMAIL)":/Failed to fetch|NetworkError|Load failed/i.test(m)?"sem resposta do servidor (confira nos Enviados antes de repetir)":m; }
         progresso(barraM,i+1,sel.length); pintaDestinos();
@@ -4395,22 +4458,169 @@ function declMontar(){
     }catch(e){ erro(e); status.textContent="Não foi enviado: "+(e&&e.message||e); }
     finally{ D.enviando=false; ocupa(false); }
   }
-  const cardGerar=passo("4","Gere as declarações","Cada linha válida vira um PDF individual, pronto para assinatura digital ou impressão. Os PDFs são gerados no seu navegador; nada é enviado a um servidor nesta etapa.",h("div",{class:"dc-btns"},bPrevia,bGerar),barra,lista);
-  const cardMail=passo("5","Envie por e-mail","Um e-mail para cada estudante, no endereço da coluna Email da planilha, só com a declaração dele em anexo.",C.assunto.el,C.mensagem.el,destinos,h("label",{class:"pick",style:"padding:2px 0"},copia,copiaTxt),notaM,h("div",{class:"dc-btns"},bEnviar),barraM,status);
-  function ocupa(v){ D.ocupado=v; for(const b of [bGerar,bEnviar,drop]) b.disabled=v; pintaDestinos(); if(!v) D.atualiza(); }
+  /* ---------- grupos, inclusão manual e reemissão (v52) ---------- */
+  const foca=i=>setTimeout(()=>{ const a=document.activeElement; if(!(a&&a.closest&&a.closest("#modalRoot"))) i.focus(); },30);   // não rouba o foco de quem já começou a digitar
+  const fecha=()=>$("#modalRoot").replaceChildren();
+  const selG=h("select",{id:"dcGrupo","aria-label":"Grupo",onchange:()=>{ const v=selG.value; selG.value=D.g; v==="+"?formGrupo(""):trocar(v); }});
+  const grupoBox=h("div",{class:"dc-g"}), textoNota=h("p",{class:"mail-note"});
+  const bNovo=h("button",{class:"btn",type:"button",onclick:()=>formLinha(null)},"Adicionar estudante à mão");
+  const manter=h("input",{type:"checkbox",id:"dcManter"}); manter.checked=true;
+  const manterBox=h("label",{class:"pick",style:"padding:2px 0",hidden:true},manter,h("span",{style:"white-space:normal"},"Nas já emitidas, manter a data e os dados do professor da primeira emissão (desmarque para usar a data de hoje e os dados atuais)"));
+  /* o que vai no PDF: 1ª emissão = dados atuais; reemissão = os da época, salvo com "manter" desmarcado */
+  async function contexto(r,p,fiel){ const d=r.id&&AAC.decls.get(r.id);
+    if(d&&d.prof) return fiel||manter.checked?{data:r.data,prof:await aacProfDe(d.prof)}:{data:{...r.data,dataDeclaracao:new Date()},prof:p};
+    return {data:r.data,prof:p}; }
+  const pdfDe=async(r,p,fiel)=>{ const x=await contexto(r,p,fiel); return declPdf(x.data,x.prof); };
+  /* anota a emissão no histórico (só linhas de grupo); a 1ª fixa a data e os dados do professor */
+  async function registrar(rs,p,via,fiel){ const l=rs.filter(r=>r.id&&AAC.decls.has(r.id)); if(!l.length) return true;
+    try{ const atual=l.some(r=>!AAC.decls.get(r.id).prof||!(fiel||manter.checked))?await aacProfId(p):"", em=new Date().toISOString(), novos=[];
+      for(const r of l){ const d=AAC.decls.get(r.id), prim=!d.prof, usaAtual=prim||!(fiel||manter.checked), data=prim?aacData(r.data.dataDeclaracao):usaAtual?today():d.dataDeclaracao, prof=usaAtual?atual:d.prof;
+        if(via==="pdf"&&d.emissoes.some(e=>e.data===data&&e.prof===prof)) continue;   // baixar de novo o mesmo PDF não enche o histórico
+        novos.push([r,cleanAacDecl({...d,...(prim?{prof,dataDeclaracao:data}:{}),emissoes:[...d.emissoes,{em,via,para:via==="email"?r.mail:"",data,prof}]})]); }
+      if(novos.length) await aacGrava(novos.map(([r,d])=>["aac/d/"+r.id,d]));
+      for(const [r,d] of novos){ AAC.decls.set(r.id,d); r.auto=false; }
+      pintaTabela(); return true;
+    }catch(e){ toast("A declaração saiu, mas não ficou registrada no histórico: "+(e&&e.message||e)); return false; } }
+  /* v53: declarações que já foram enviadas por outro meio: registra o envio à mão, sem mandar e-mail. Se ainda não havia emissão,
+     fixa a data da declaração (a da planilha ou, sem ela, a do envio) e os dados do professor. "fixou" permite desfazer. */
+  function marcarEnviadas(){ if(D.ocupado) return; const l=validas().filter(r=>r.sel&&r.mailOk);
+    if(!l.length){ toast("Marque na lista as declarações que já foram enviadas."); return; }
+    if(!D.g){ toast("Salve a planilha em um grupo (passo 3) para registrar os envios."); return; }
+    const p=pronto(); if(!p) return; const dt=h("input",{type:"date",id:"dcDia",value:today(),max:today()});
+    const vai=async()=>{ const dia=dt.value; if(!DATA_ISO.test(dia)||dia>today()||dia<"2000-01-01"){ toast("Escolha a data do envio, até hoje."); dt.focus(); return; } if(D.ocupado) return; ocupa(true);
+      try{ const atual=l.some(r=>!AAC.decls.get(r.id).prof)?await aacProfId(p):"", em=new Date(dia+"T12:00:00").toISOString();
+        await gravaMarcas(l.map(r=>{ const d=AAC.decls.get(r.id), prim=!d.prof, prof=d.prof||atual, data=d.dataDeclaracao||dia;
+          return [r,{...d,prof,dataDeclaracao:data,emissoes:[...d.emissoes,{em,via:"email",para:r.mail,data,prof,manual:true,...(prim?{fixou:true}:{})}]}]; }));
+        toast(nTxt(l.length,"marcada como enviada","marcadas como enviadas")); fecha(); }catch(e){ erro(e); } finally{ ocupa(false); } };
+    openModal("Marcar como já enviadas",h("div",{style:"display:flex;flex-direction:column;gap:10px"},h("p",{style:"margin:0"},"Só registra no histórico: nenhum e-mail é enviado."),
+      h("div",{class:"field"},h("label",{for:"dcDia"},"Data em que foram enviadas"),dt),h("p",{class:"mail-note"},"A reemissão usará a data da declaração que está na planilha (sem ela, a data do envio) e os dados do professor do passo 2."),
+      h("div",{class:"pick-list",style:"max-height:30vh"},l.map(r=>h("div",{class:"pick",style:"cursor:default"},h("span",{},declNome(r.data.nome)+" · "+r.mail))))),
+      [{label:"Marcar "+nTxt(l.length,"declaração","declarações"),cls:"primary",run:()=>{ vai(); return false; }}],{soNoX:true}); }
+  /* grava e monta de novo as linhas (data, situação e seleção vêm do que foi gravado) */
+  async function gravaMarcas(l){ const n=l.map(([r,d])=>[r,cleanAacDecl(d)]); await aacGrava(n.map(([r,d])=>["aac/d/"+r.id,d]));
+    for(const [r,d] of n){ AAC.decls.set(r.id,d); const i=D.rows.indexOf(r); if(i>=0) D.rows.splice(i,1,aacRow(r.id)); } pintaTabela(); }
+  /* tira a última marcação manual; se foi ela que fixou data e professor, a declaração volta a "não emitida" */
+  async function desmarcar(r){ if(D.ocupado) return; ocupa(true);
+    try{ const d=AAC.decls.get(r.id), i=d.emissoes.map(e=>!!e.manual).lastIndexOf(true); if(i<0) return; const e=d.emissoes[i], resto=d.emissoes.filter((x,k)=>k!==i), n={...d,emissoes:resto};
+      if(e.fixou&&!resto.length){ delete n.prof; if(aacDia(e.em)===declCurta(parseYmd(DATA_ISO.test(d.dataDeclaracao)?d.dataDeclaracao:"1900-01-01"))) n.dataDeclaracao=""; }
+      await gravaMarcas([[r,n]]); toast("Marcação de envio retirada."); }catch(e){ erro(e); } finally{ ocupa(false); } }
+  /* uma declaração: ver (nova janela, sem registrar) ou baixar o PDF */
+  async function uma(r,baixar,fiel){ if(D.ocupado) return; const p=prof(), d=r.id&&AAC.decls.get(r.id);
+    if(r.errors.length){ toast("Faltam dados: "+r.errors.join(", ")); return; }
+    if((!p.nome||!p.cpf)&&!(d&&d.prof&&(fiel||manter.checked))){ toast("Preencha o nome e o CPF do professor (passo 2)."); return; }
+    const w=baixar?null:window.open("","_blank");
+    try{ await declCarregar(); const doc=await pdfDe(r,p,fiel);
+      if(!baixar){ if(w) w.location.href=doc.output("bloburl"); else toast("O navegador bloqueou a nova janela."); return; }
+      const vs=validas(), i=vs.indexOf(r); downloadFile(i>=0?nomes(vs)[i]:nomes([r])[0],doc.output("blob"),"application/pdf"); await registrar([r],p,"pdf",fiel); pintaHist();
+    }catch(e){ if(w) w.close(); erro(e); } }
+  const bt=(t,ic,fn)=>h("button",{class:"btn",type:"button",title:t,"aria-label":t,onclick:fn},svg(ic,15));
+  const acoes=r=>h("span",{class:"dc-ac"},bt("Ver a declaração",ICON.report,()=>uma(r,false)),bt("Baixar PDF",'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',()=>uma(r,true)),bt("Editar os dados",ICON.edit,()=>formLinha(r)),bt("Excluir",ICON.trash,()=>excluir(r)));
+  function excluir(r){ if(D.ocupado) return; const tira=()=>{ D.rows=D.rows.filter(x=>x!==r); limpaLista(); pintaTabela(); };
+    if(!r.id){ tira(); return; }
+    openModal("Excluir declaração",h("p",{style:"margin:0"},`${declNome(r.data.nome)} sai do grupo e do histórico, com os dados e as emissões registradas. Não dá para desfazer.`),[{label:"Excluir",cls:"primary",run:()=>{ aacGrava([["aac/d/"+r.id,null]]).then(()=>{ AAC.decls.delete(r.id); tira(); pintaHist(); toast("Declaração excluída."); fecha(); },erro); return false; }}]); }
+  /* linhas novas: num grupo, confere quem já está nele antes de gravar */
+  function adicionar(novas,g){ g=g||D.g; const ja=[...AAC.decls.values()].filter(d=>d.g===g), rep=new Set(), vistos=[...ja];
+    for(const r of novas){ if(vistos.some(v=>aacMesmo(r.data,v))) rep.add(r); vistos.push(r.data); }
+    const vai=async l=>{ if(D.ocupado) return; ocupa(true);
+      try{ const reg=l.map(r=>[uid()+Math.random().toString(36).slice(2,6),aacDe(r,g)]); await aacGrava(reg.map(([id,d])=>["aac/d/"+id,d])); for(const [id,d] of reg) AAC.decls.set(id,d);
+        abrir(g); toast(nTxt(l.length,"estudante salvo","estudantes salvos")+" em "+AAC.grupos.get(g).nome); fecha(); }catch(e){ erro(e); } finally{ ocupa(false); } };
+    if(!rep.size){ vai(novas); return; }
+    const so=novas.filter(r=>!rep.has(r));
+    openModal("Estudantes repetidos",h("div",{},h("p",{style:"margin:0 0 8px"},`${nTxt(rep.size,"linha é","linhas são")} de quem já está neste grupo (mesmo número USP ou CPF):`),
+      h("div",{class:"pick-list",style:"max-height:30vh"},[...rep].map(r=>h("div",{class:"pick",style:"cursor:default"},h("span",{},declNome(r.data.nome)+" · "+r.data.numeroUsp))))),
+      [...(so.length?[{label:`Só ${nTxt(so.length,"nova","novas")}`,cls:"primary",run:()=>{ vai(so); return false; }}]:[]),{label:"Adicionar todas",run:()=>{ vai(novas); return false; }}],{soNoX:true}); }
+  function abrir(g){ D.g=g; D.rows=g?[...AAC.decls].filter(([,d])=>d.g===g).map(([id])=>aacRow(id)).sort((a,b)=>String(a.data.nome).localeCompare(String(b.data.nome),"pt-BR")):[];
+    for(const k of ["assunto","mensagem"]) if(document.activeElement===C[k].i) C[k].i.blur();
+    limpaLista(); pintaTabela(); D.atualiza(); pintaHist(); }
+  function trocar(g){ if(D.ocupado||g===D.g) return; const soltas=!D.g&&D.rows.length?D.rows:null;
+    fNome.textContent=""; if(!soltas||!g){ abrir(g); return; }
+    openModal("Linhas ainda sem grupo",h("p",{style:"margin:0"},`Salvar em ${AAC.grupos.get(g).nome} ${soltas.length===1?"a linha que está":"as "+soltas.length+" linhas que estão"} na tabela?`),
+      [{label:"Salvar no grupo",cls:"primary",run:()=>{ setTimeout(()=>adicionar(soltas,g)); }},{label:"Só abrir o grupo",run:()=>abrir(g)}],{soNoX:true}); }
+  function formGrupo(id){ const g=id?AAC.grupos.get(id):{nome:"",semestre:""}, n=h("input",{type:"text",id:"dgNome",maxlength:"120",placeholder:"Ex.: Monitoria foto 2026.2",value:g.nome}), se=h("input",{type:"text",id:"dgSem",maxlength:"30",placeholder:"Ex.: 2026.2",value:g.semestre});
+    const deNome=()=>(/\b(?:19|20)\d\d(?:[./]\d)?\b/.exec(n.value)||[""])[0]; let auto=!g.semestre||g.semestre===deNome(); n.addEventListener("input",()=>{ if(auto) se.value=deNome(); }); se.addEventListener("input",()=>{ auto=false; });
+    const salvar=async()=>{ const nome=n.value.trim(), semestre=se.value.trim(); if(!nome){ toast("Escreva o nome do grupo."); n.focus(); return; }
+      if([...AAC.grupos].some(([k,x])=>k!==id&&fold(x.nome)===fold(nome)&&x.semestre===semestre)){ toast("Já existe um grupo com esse nome."); return; }
+      try{ const novo=id||uid(), d=cleanAacGrupo({...(id?AAC.grupos.get(id):{createdAt:new Date().toISOString()}),nome,semestre}); await aacGrava([["aac/g/"+novo,d]]); AAC.grupos.set(novo,d); fecha();
+        if(id){ pintaGrupo(); pintaHist(); } else { aba("emitir"); !D.g&&D.rows.length?adicionar(D.rows,novo):abrir(novo); } }catch(e){ erro(e); } };
+    openModal(id?"Editar grupo":"Novo grupo",h("div",{style:"display:flex;flex-direction:column;gap:12px"},h("div",{class:"field"},h("label",{for:"dgNome"},"Nome"),n),h("div",{class:"field"},h("label",{for:"dgSem"},"Semestre ou ano (ordena os grupos)"),se),
+      !id&&!D.g&&D.rows.length?h("p",{class:"mail-note"},`${nTxt(D.rows.length,"linha da tabela será salva","linhas da tabela serão salvas")} neste grupo.`):null),[{label:id?"Salvar":"Criar grupo",cls:"primary",run:()=>{ salvar(); return false; }}]); foca(n); }
+  function excluirGrupo(id){ if(D.ocupado) return; const ids=[...AAC.decls].filter(([,d])=>d.g===id).map(([k])=>k);
+    openModal("Excluir grupo",h("p",{style:"margin:0"},`“${AAC.grupos.get(id).nome}” e ${nTxt(ids.length,"declaração","declarações")} serão apagados do servidor, com os dados dos estudantes. Não dá para desfazer nem reemitir depois.`),
+      [{label:"Excluir tudo",cls:"primary",run:()=>{ aacGrava([...ids.map(k=>["aac/d/"+k,null]),["aac/g/"+id,null]]).then(()=>{ ids.forEach(k=>AAC.decls.delete(k)); AAC.grupos.delete(id); if(D.g===id) abrir(""); pintaGrupo(); pintaHist(); toast("Grupo excluído."); fecha(); },erro); return false; }}],{soNoX:true}); }
+  async function textoGrupo(k,v){ const id=D.g, g=AAC.grupos.get(id); if(!g||(g[k]??declDados()[k])===v) return; const d={...g,[k]:v};
+    AAC.grupos.set(id,d); try{ await aacGrava([["aac/g/"+id,d]]); }catch(e){ toast("O texto do grupo não foi salvo: "+(e&&e.message||e)); } }
+  /* formulário de um estudante (novo ou edição) */
+  function formLinha(r){ if(D.ocupado) return; const isoDe=v=>{ if(declEhData(v)) return ymd(v); const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(v||"").trim()); return m?`${m[3]}-${pad(+m[2])}-${pad(+m[1])}`:DATA_ISO.test(v)?v:""; };
+    const F={}; const cp=k=>{ const dt=k.startsWith("data"), v=r?(k==="dataDeclaracao"&&r.auto?"":r.data[k]):"", iso=dt?isoDe(v):"", nat=dt&&(!v||iso);
+      const i=F[k]=h(k==="descricao"?"textarea":"input",{id:"df-"+k,...(k==="descricao"?{}:{type:nat?"date":"text",value:nat?iso:declCurta(v)})}); if(k==="descricao") i.value=String(v??"");
+      return h("div",{class:"field"+(["nome","descricao","dataDeclaracao"].includes(k)?" dc-full":"")},h("label",{for:"df-"+k},DECL_ROTULOS[k]||"Data da declaração (vazia: a do dia da emissão)"),i); };
+    let avisou=false; const aviso=h("p",{style:"margin:0;color:var(--danger);font-weight:700",hidden:true},"Este estudante já está no grupo. Toque de novo para adicionar mesmo assim.");
+    const salvar=async()=>{ const data={}; for(const k in F){ const i=F[k], v=i.value.trim(); data[k]=i.type==="date"&&v?(k==="dataDeclaracao"?parseYmd(v):declCurta(parseYmd(v))):v; }
+      if(!data.nome){ toast("Escreva o nome do estudante."); F.nome.focus(); return; }
+      const auto=!data.dataDeclaracao; if(auto) data.dataDeclaracao=new Date(); const nova={data,auto,errors:declErros(data)};
+      if(!r&&D.g&&!avisou&&D.rows.some(x=>aacMesmo(data,x.data))){ avisou=true; aviso.hidden=false; return; }
+      try{ if(D.g){ const id=r?r.id:uid()+Math.random().toString(36).slice(2,6), ant=r&&AAC.decls.get(id), d=aacDe(nova,D.g);
+          if(ant){ d.createdAt=ant.createdAt; d.emissoes=ant.emissoes; if(ant.prof){ d.prof=ant.prof; d.dataDeclaracao=d.dataDeclaracao||ant.dataDeclaracao; } }
+          await aacGrava([["aac/d/"+id,d]]); AAC.decls.set(id,d); const x=aacRow(id); r?D.rows.splice(D.rows.indexOf(r),1,x):D.rows.push(x); }
+        else r?D.rows.splice(D.rows.indexOf(r),1,nova):D.rows.push(nova);
+        limpaLista(); pintaTabela(); pintaHist(); fecha(); toast(nova.errors.length?"Salvo com pendências: "+nova.errors.join(", "):r?"Dados atualizados.":"Estudante adicionado."); }catch(e){ erro(e); } };
+    openModal(r?"Editar os dados":"Adicionar estudante",h("div",{style:"display:flex;flex-direction:column;gap:10px"},h("div",{class:"dc-form"},["nome","cpf","numeroUsp","email","curso","escola","anoIngresso","horas","dataInicio","dataFim","descricao","dataDeclaracao"].map(cp)),aviso),
+      [{label:r?"Salvar":"Adicionar",cls:"primary",run:()=>{ salvar(); return false; }}],{soNoX:true}); if(!r) foca(F.nome); }
+  function pintaGrupo(){ const g=D.g&&AAC.grupos.get(D.g);
+    textoNota.textContent=g?`Assunto e mensagem do grupo “${g.nome}”: mudar aqui não altera os outros grupos.`:"Texto padrão: vale para envios sem grupo e para grupos sem texto próprio.";
+    if(!aacLog()){ grupoBox.replaceChildren(h("span",{class:"mail-note"},"Para salvar em grupos e consultar o histórico, entre na sua conta (Configurações › Sincronização e backup).")); return; }
+    if(!AAC.ok){ grupoBox.replaceChildren(h("span",{class:"mail-note"},AAC.erro?"Não foi possível carregar os grupos: "+AAC.erro:"Carregando os grupos…"),...(AAC.erro?[h("button",{class:"btn small",onclick:recarregar},"Tentar de novo")]:[])); return; }
+    selG.replaceChildren(h("option",{value:""},"Sem grupo (não salvar)"),...aacGrupos().map(x=>h("option",{value:x.id},x.nome+(x.semestre&&!x.nome.includes(x.semestre)?" · "+x.semestre:""))),h("option",{value:"+"},"+ Novo grupo…")); selG.value=D.g;
+    if(grupoBox.firstChild!==rotG||grupoBox.childElementCount<3) grupoBox.replaceChildren(rotG,selG,bSalvG); bSalvG.hidden=!!D.g||!D.rows.length; }
+  const rotG=h("label",{for:"dcGrupo"},"Grupo"), bSalvG=h("button",{class:"btn small primary",type:"button",onclick:()=>formGrupo("")},"Salvar em um novo grupo");
+  function recarregar(){ if(!aacLog()) return; const p=aacLer(); pintaGrupo(); pintaHist(); p.then(()=>{ if(D.g&&AAC.ok&&!D.ocupado){ const ids=[...AAC.decls].filter(([,d])=>d.g===D.g).map(([k])=>k);
+      if(!AAC.grupos.has(D.g)) abrir(""); else if(ids.length!==D.rows.length||D.rows.some(r=>!AAC.decls.has(r.id))) abrir(D.g); else pintaTabela(); }
+       pintaGrupo(); pintaHist(); }); }
+  D.sair=()=>{ if(D.g){ D.g=""; D.rows=[]; limpaLista(); pintaTabela(); } pintaGrupo(); pintaHist(); };
+  /* ---------- aba Histórico ---------- */
+  const histBox=h("div",{class:"dc"}), histLista=h("div",{}), histEst=h("div",{});
+  const busca=h("input",{class:"dc-busca",type:"search",placeholder:"Nome, número USP, CPF, e-mail ou grupo…","aria-label":"Procurar estudante",oninput:()=>{ D.q=busca.value; D.todos=false; pintaEst(); }});
+  histBox.append(h("section",{class:"dc-card"},h("h3",{},"Grupos"),histLista),h("section",{class:"dc-card"},h("h3",{},"Estudantes"),h("p",{class:"mail-note"},"Todas as atividades de cada estudante ao longo dos anos. “Baixar” repete a declaração com a data e os dados da época; para emitir com a data de hoje, abra o grupo."),busca,histEst),
+    h("p",{class:"mail-note"},"O histórico tem CPF e e-mail de estudantes: fica só no servidor da sua conta, sem cópia neste aparelho e fora do backup .json."));
+  function pintaHist(){ if(D.tab!=="hist") return;
+    if(!aacLog()||!AAC.ok){ histEst.replaceChildren(); histLista.replaceChildren(h("p",{class:"mail-note"},!aacLog()?"Entre na sua conta (Configurações › Sincronização e backup) para usar o histórico.":AAC.erro?"Não foi possível carregar: "+AAC.erro:"Carregando…"),...(aacLog()&&AAC.erro?[h("button",{class:"btn small",onclick:recarregar},"Tentar de novo")]:[])); return; }
+    const por=new Map(); for(const d of AAC.decls.values()){ const x=por.get(d.g)||{n:0,h:0,e:0}; x.n++; x.h+=aacHoras(d.horas); if(d.emissoes.some(e=>e.via==="email")) x.e++; por.set(d.g,x); }
+    histLista.replaceChildren(...aacGrupos().map(g=>{ const x=por.get(g.id)||{n:0,h:0,e:0}; return h("div",{class:"dc-h"},h("div",{},h("strong",{},g.nome),h("small",{},[g.semestre&&!g.nome.includes(g.semestre)?g.semestre:"",nTxt(x.n,"declaração","declarações"),nTxt(x.e,"enviada","enviadas"),fmtH(x.h)].filter(Boolean).join(" · "))),
+      h("span",{class:"dc-ac"},h("button",{class:"btn small",onclick:()=>{ if(D.ocupado){ toast("Espere o envio terminar."); return; } aba("emitir"); trocar(g.id); grupoBox.scrollIntoView({block:"center"}); }},"Abrir"),bt("Editar grupo",ICON.edit,()=>formGrupo(g.id)),bt("Excluir grupo",ICON.trash,()=>excluirGrupo(g.id)))); }),
+      ...(AAC.grupos.size?[]:[h("p",{class:"mail-note"},"Nenhum grupo ainda. Crie um grupo e importe a planilha nele, ou salve uma planilha já importada.")]),h("div",{class:"dc-btns",style:"margin-top:8px"},h("button",{class:"btn",onclick:()=>formGrupo("")},"Novo grupo")));
+    pintaEst(); }
+  function pintaEst(){ const q=fold(D.q.trim()), qd=/[a-z]/.test(q)?"":q.replace(/\D/g,""), est=[], idx=new Map();
+    for(const [id,d] of AAC.decls){ const ks=[aacDig(d.numeroUsp)&&"u"+aacDig(d.numeroUsp),aacDig(d.cpf)&&"c"+aacDig(d.cpf)].filter(Boolean); if(!ks.length) ks.push("n"+fold(d.nome));
+      let e=ks.map(k=>idx.get(k)).find(Boolean); if(!e){ e={l:[]}; est.push(e); } ks.forEach(k=>idx.has(k)||idx.set(k,e)); e.l.push([id,d]); }
+    const nomeG=d=>(AAC.grupos.get(d.g)||{nome:"(grupo excluído)"}).nome, ano=d=>{ const m=/(\d{4})\D*$/.exec(d.dataInicio); return (m?m[1]:"")+((/^\d+\/(\d+)/.exec(d.dataInicio)||[])[1]||""); };
+    const casa=e=>!q||e.l.some(([,d])=>(qd.length>=3&&[d.numeroUsp,d.cpf].some(v=>v.replace(/\D/g,"").includes(qd)))||q.split(/\s+/).every(t=>fold([d.nome,d.email,d.curso,nomeG(d)].join(" ")).includes(t)));
+    const ach=est.filter(casa).map(e=>{ e.l.sort((a,b)=>ano(b[1]).localeCompare(ano(a[1]))); e.n=e.l[0][1]; return e; }).sort((a,b)=>a.n.nome.localeCompare(b.n.nome,"pt-BR",{sensitivity:"base"})), lim=D.todos?ach.length:30;
+    histEst.replaceChildren(h("p",{class:"mail-note"},ach.length?nTxt(ach.length,"estudante","estudantes"):AAC.decls.size?"Ninguém encontrado.":"Nenhuma declaração salva ainda."),
+      ...ach.slice(0,lim).map(e=>h("div",{class:"dc-est"},h("strong",{},declNome(e.n.nome)," ",h("span",{},`nº ${e.n.numeroUsp||"—"} · ${nTxt(e.l.length,"atividade","atividades")} · ${fmtH(e.l.reduce((s,[,d])=>s+aacHoras(d.horas),0))}`)),
+        e.l.map(([id,d])=>h("div",{class:"dc-h"},h("div",{},nomeG(d)+" · "+fmtH(aacHoras(d.horas)),h("small",{},[[d.dataInicio,d.dataFim].filter(Boolean).join(" a "),aacSit(d)].filter(Boolean).join(" · "))),
+          h("span",{class:"dc-ac"},bt("Ver a declaração",ICON.report,()=>uma(aacRow(id),false,true)),h("button",{class:"btn small",onclick:()=>uma(D.rows.find(r=>r.id===id)||aacRow(id),true,true)},"Baixar")))))),
+      ...(ach.length>lim?[h("button",{class:"btn",style:"margin-top:8px",onclick:()=>{ D.todos=true; pintaEst(); }},`Mostrar todos (${ach.length})`)]:[])); }
+  const bMarcar=h("button",{class:"btn",type:"button",onclick:marcarEnviadas},"Marcar como já enviadas");
+  const cardGerar=passo("4","Gere as declarações","Cada linha válida vira um PDF individual, pronto para assinatura digital ou impressão. Os PDFs são gerados no seu navegador; nada é enviado a um servidor nesta etapa.",manterBox,h("div",{class:"dc-btns"},bPrevia,bGerar),barra,lista);
+  const cardMail=passo("5","Envie por e-mail","Um e-mail para cada estudante, no endereço da coluna Email da planilha, só com a declaração dele em anexo.",textoNota,C.assunto.el,C.mensagem.el,destinos,h("label",{class:"pick",style:"padding:2px 0"},copia,copiaTxt),notaM,h("div",{class:"dc-btns"},bEnviar,bMarcar),barraM,status);
+  function ocupa(v){ D.ocupado=v; for(const b of [bGerar,bEnviar,drop,bNovo,selG]) b.disabled=v; pintaDestinos(); if(!v) D.atualiza(); }
   function pintaDestinos(){
     destinos.replaceChildren(...validas().map(r=>{ const cb=h("input",{type:"checkbox",disabled:!r.mailOk||D.ocupado}); cb.checked=!!(r.sel&&r.mailOk); cb.addEventListener("change",()=>{ r.sel=cb.checked; rotulo(); });
       return h("label",{class:"pick"+(r.mailOk?"":" off")},cb,h("span",{},declNome(r.data.nome)+" · "+(r.mail||"sem e-mail")),h("small",{class:r.env==="ok"?"dc-ok":r.env==="erro"||!r.mailOk?"dc-err":""},!r.mailOk?"e-mail inválido":r.msg||"")); })); rotulo(); }
-  function rotulo(){ const n=validas().filter(r=>r.sel&&r.mailOk).length; bEnviar.textContent=n?`Enviar ${nTxt(n,"declaração","declarações")} por e-mail`:"Enviar por e-mail"; bEnviar.disabled=D.ocupado||!n||!(S.sb&&S.user); }
+  function rotulo(){ const n=validas().filter(r=>r.sel&&r.mailOk).length; bEnviar.textContent=n?`Enviar ${nTxt(n,"declaração","declarações")} por e-mail`:"Enviar por e-mail"; bEnviar.disabled=D.ocupado||!n||!(S.sb&&S.user); bMarcar.hidden=!aacLog(); bMarcar.disabled=D.ocupado||!n; }
   function pintaTabela(){
-    for(const r of D.rows){ r.mail=String(r.data.email||"").trim(); r.mailOk=EMAIL_RE.test(r.mail)&&r.mail.length<=200; r.sel=r.mailOk; r.env=""; r.msg=""; }
+    for(const r of D.rows){ if(r.ini) continue; r.ini=true; r.mail=String(r.data.email||"").trim(); r.mailOk=EMAIL_RE.test(r.mail)&&r.mail.length<=200; r.sel=r.mailOk; r.env=""; r.msg="";
+      const m=r.id&&(AAC.decls.get(r.id).emissoes.filter(e=>e.via==="email").pop()); if(m){ r.env="ok"; r.msg="enviada em "+aacDia(m.em); r.sel=false; } }
     const ok=validas().length, n=D.rows.length;
     previa.replaceChildren(...(n?[h("p",{class:"dc-sum"},h("b",{},ok)," prontas para gerar · ",h("b",{},n-ok)," com pendências"),
-      h("div",{class:"dc-tab"},h("table",{},h("thead",{},h("tr",{},["Status","Nome","CPF","Nº USP","Curso","Horas","Pendências"].map(x=>h("th",{},x)))),
-        h("tbody",{},D.rows.map(r=>h("tr",{class:r.errors.length?"err":""},h("td",{},h("b",{class:r.errors.length?"dc-err":"dc-ok"},r.errors.length?"Pendente":"Pronta")),
-          ["nome","cpf","numeroUsp","curso","horas"].map(k=>h("td",{},String(r.data[k]??""))),h("td",{},r.errors.join(", ")||"—"))))))]:[]));
-    barraM.hidden=true; cardGerar.hidden=!n; cardMail.hidden=!ok; pintaDestinos(); }
-  D.atualiza=()=>{ const d=declDados();
+      h("div",{class:"dc-tab"},h("table",{},h("thead",{},h("tr",{},["Status","Nome","CPF","Nº USP","Curso","Horas","Pendências",""].map(x=>h("th",{},x)))),
+        h("tbody",{},D.rows.map(r=>h("tr",{class:r.errors.length?"err":""},h("td",{},h("b",{class:r.errors.length?"dc-err":"dc-ok"},r.errors.length?"Pendente":"Pronta"),r.id?h("small",{class:"dc-sit"},aacSit(AAC.decls.get(r.id)),AAC.decls.get(r.id).emissoes.some(e=>e.manual)?h("button",{class:"dc-desm",type:"button",onclick:()=>desmarcar(r)},"Tirar a marca"):null):null),
+          ["nome","cpf","numeroUsp","curso","horas"].map(k=>h("td",{},String(r.data[k]??""))),h("td",{},r.errors.join(", ")||"—"),h("td",{},acoes(r)))))))]:[]));
+    manterBox.hidden=!D.rows.some(r=>r.id&&AAC.decls.get(r.id).prof); pintaGrupo();
+    if(!D.ocupado) barraM.hidden=true; cardGerar.hidden=!n; cardMail.hidden=!ok; pintaDestinos(); }
+  D.atualiza=()=>{ const g=D.g&&AAC.grupos.get(D.g), d={...declDados(),...(g&&g.assunto!==undefined?{assunto:g.assunto}:{}),...(g&&g.mensagem!==undefined?{mensagem:g.mensagem}:{})};
+    if(aacLog()&&!AAC.ok&&!AAC.p&&!AAC.erro) recarregar();
+    pintaGrupo();
     for(const k in C) if(document.activeElement!==C[k].i&&C[k].i.value!==d[k]) C[k].i.value=d[k];
     impBox.hidden=!!(d.cpf&&d.assinatura&&d.cabecalho);
     for(const k in boxes) boxes[k].replaceChildren(d[k]?h("img",{src:d[k],alt:""}):h("span",{},"Nenhuma imagem"),h("button",{class:"btn small",onclick:()=>escolher(k)},d[k]?"Trocar":"Escolher imagem"),
@@ -4418,13 +4628,16 @@ function declMontar(){
     const log=!!(S.sb&&S.user); copiaTxt.textContent="Enviar cópia de cada uma para mim"+(conta()?" ("+conta()+")":"");
     notaM.textContent=log?"O envio sai pelo mesmo Gmail do “Enviar agora” do cronograma. O Gmail gratuito permite 100 destinatários por dia (com cópia, cada declaração conta dois). Mantenha esta página aberta até terminar.":"Para enviar daqui, entre na sua conta (Configurações › Sincronização e backup).";
     rotulo(); };
-  D.el=h("div",{class:"dc"},
+  const telaEmitir=h("div",{class:"dc"},
     passo("1","Baixe o modelo de planilha","Preencha uma linha para cada estudante. Não altere os nomes das colunas do cabeçalho.",h("div",{class:"dc-btns"},bModelo)),
     passo("2","Confira os dados do professor responsável","Entram no texto de todas as declarações e na assinatura. Ficam gravados só na sua conta e valem em todos os seus aparelhos.",
       impBox,sigFile,h("div",{class:"dc-grid"},C.nome.el,C.cpf.el,C.cargo.el,C.funcao.el,C.cidade.el,C.instituicao.el,
         h("div",{class:"field"},h("span",{class:"lbl"},"Cabeçalho (logotipos)"),boxes.cabecalho),h("div",{class:"field"},h("span",{class:"lbl"},"Assinatura"),boxes.assinatura),C.rodape.el)),
-    passo("3","Envie a planilha preenchida","Arraste o arquivo .xlsx aqui ou clique para selecionar.",drop,fIn,previa),cardGerar,cardMail);
+    passo("3","Envie a planilha preenchida","Arraste o arquivo .xlsx aqui ou clique para selecionar. Também dá para digitar os dados de um estudante.",grupoBox,drop,fIn,h("div",{class:"dc-btns"},bNovo),previa),cardGerar,cardMail);
   cardGerar.hidden=cardMail.hidden=true;
+  const abas=[["emitir","Emitir"],["hist","Histórico"]].map(([k,l])=>h("button",{class:"proj-tab",type:"button",role:"tab",onclick:()=>{ aba(k); if(k==="hist"&&aacLog()) recarregar(); }},l));
+  function aba(k){ D.tab=k; telaEmitir.hidden=k!=="emitir"; histBox.hidden=k!=="hist"; abas.forEach((b,i)=>{ const on=(i?"hist":"emitir")===k; b.classList.toggle("on",on); b.setAttribute("aria-selected",on?"true":"false"); }); pintaHist(); }
+  D.el=h("div",{},h("div",{class:"proj-tabs",role:"tablist"},abas),telaEmitir,histBox); aba("emitir");
 }
 
 /* ================= Lembretes: alarme no app + notificações no aparelho ================= */
@@ -4760,7 +4973,7 @@ function keysSection(){
 function refreshConfig(){ const b=$("#cfgBody"); if(b) b.replaceWith(configBody()); }
 function openConfig(){ openModal("Configurações",configBody(),[],{fecharNoTopo:true}); }
 /* versão do app (igual à do sw.js: APP_VER "v20" ↔ VERSION "agenda-v20") */
-const APP_VER="v51";
+const APP_VER="v53";
 async function checkUpdate(btn){
   if(!navigator.onLine){ toast("Sem internet: conecte-se para procurar atualização."); return; }
   const old=btn.textContent; btn.disabled=true; btn.textContent="Procurando…";
@@ -4951,7 +5164,7 @@ function settingsBody(){
       S.queue.length?h("p",{},`${S.queue.length} alteração(ões) aguardando envio.`):null,
       h("div",{class:"row-end",style:"justify-content:flex-start"},
         h("button",{class:"btn primary",onclick:()=>{sync();say("Sincronizando…");}},"Sincronizar agora"),
-        h("button",{class:"btn",onclick:async()=>{ try{ if(S.queue.length&&navigator.onLine){ await sync(); } }catch(e){} try{await S.sb.auth.signOut();}catch(e){} S.user=null;updateSync();renderSettingsIfOpen();}},"Sair da conta")));
+        h("button",{class:"btn",onclick:async()=>{ try{ if(S.queue.length&&navigator.onLine){ await sync(); } }catch(e){} try{await S.sb.auth.signOut();}catch(e){} S.user=null;aacZera();updateSync();renderSettingsIfOpen();}},"Sair da conta")));
     if(S.mode==="error"&&S.lastError) say("Erro: "+S.lastError+" — confira se o script SQL do guia foi executado.",true);
   }
   sec.append(msg); box.append(sec);
