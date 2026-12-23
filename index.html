@@ -711,6 +711,37 @@ body.has-bulk .content{padding-bottom:110px}
 /* telas de grupo e de projeto: botão Início (tela inicial de Configurações) no lugar do botão Selecionar */
 @media (max-width:860px){ #homeTopBtn .msel-lbl{display:none} #homeTopBtn{width:44px;height:44px;border-radius:14px;justify-content:center;padding:0;order:2} }
 @media (max-width:860px){ .bulk{left:10px;right:10px;transform:none;max-width:none;flex-wrap:wrap;justify-content:center;overflow:visible} .bulk-n{flex-basis:100%;text-align:center;padding:4px 0 2px} .bulk-sep{display:none} #mselBtn{order:2} body.has-bulk .toast{bottom:calc(150px + env(safe-area-inset-bottom,0px))} body.has-bulk .content{padding-bottom:170px} }
+/* v51: prazos da equipe, avisos dos membros, aviso de versão nova, declarações */
+.pn-late{color:var(--danger);font-size:12px;font-weight:700}
+.pn-head.team>span:first-child{color:var(--accent-text)}
+.memb-av-btn.on{color:var(--accent-text);border-color:var(--accent);background:var(--accent-soft)}
+.av-op{display:flex;gap:10px;align-items:flex-start;font-size:14px;font-weight:600}
+.av-op>input{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:var(--accent)}
+.av-op small{display:block;font-weight:400;color:var(--muted);font-size:12.5px;margin-top:2px}
+.av-dias{padding:3px 6px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.upd-bar{display:flex;align-items:center;justify-content:center;gap:12px;padding:8px 16px;background:var(--accent-soft);color:var(--accent-text);font-weight:700;font-size:14px}
+.dc{display:flex;flex-direction:column;gap:14px}
+.dc-card{border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px;background:var(--panel);min-width:0}
+.dc-card h3{margin:0;font-size:16px;display:flex;align-items:center;gap:8px}
+.dc-n{width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:inline-grid;place-items:center;font-size:13px;flex:none}
+.dc-btns{display:flex;flex-wrap:wrap;gap:8px}
+.dc-btns .btn:disabled,.dc-drop:disabled{opacity:.5;cursor:default}
+.dc-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.dc-full{grid-column:1/-1}
+.dc .field textarea{min-height:64px} .dc #dcMsg{min-height:150px}
+.dc-imp{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--soft);border-radius:10px;padding:10px 12px;font-size:13px} .dc-imp>span{flex:1 1 260px}
+.dc-sig{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
+.dc-sig img{max-height:60px;max-width:240px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px}
+.dc-drop{border:1.5px dashed var(--line-strong);border-radius:12px;padding:22px;background:none;color:var(--muted)}
+.dc-drop.drag,.dc-drop:hover:not(:disabled){border-color:var(--accent);background:var(--accent-soft)}
+.dc-fname{font-weight:700;color:var(--ink);margin-top:4px} .dc-fname:empty{display:none}
+.dc-sum{margin:0 0 8px;font-size:14px}
+.dc-tab{overflow-x:auto} .dc-tab table{width:100%;border-collapse:collapse;font-size:13px} .dc-tab th,.dc-tab td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top} .dc-tab th{color:var(--muted);font-size:12px} .dc-tab tr.err{background:color-mix(in srgb,var(--danger) 7%,transparent)}
+.dc-ok{color:var(--ok)!important;font-weight:700} .dc-err{color:var(--danger)!important}
+.dc .pick small{flex:0 1 auto;max-width:50%;text-align:right;overflow-wrap:anywhere}
+.dc-bar{height:8px;border-radius:999px;background:var(--soft);overflow:hidden} .dc-bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .15s}
+.dc-list:empty{display:none} .dc-row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px} .dc-row a{color:var(--accent-text);font-weight:700;white-space:nowrap}
+@media (max-width:860px){ .dc-grid{grid-template-columns:1fr} }
 </style>
 <style id="cronoCss">
 /* Cronograma de projeto: estrutura e design da ferramenta “Cronograma do projeto” */
@@ -941,6 +972,8 @@ const ICON={
   search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
   edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
   user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  team:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
+  decl:'<rect x="4" y="3" width="16" height="14" rx="2"/><path d="M8 7h8M8 11h4"/><circle cx="15" cy="15" r="3"/><path d="M13.4 17.5L13 22l2-1.3 2 1.3-.4-4.5"/>',
   mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/>',
   folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   bell:'<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
@@ -997,7 +1030,7 @@ const cache=lsGet(CACHE_KEY,{tasks:{},tags:{}});
 const SERVIDOR_PADRAO={url:"",key:""};
 let CFG=lsGet(CFG_KEY,null)||{...SERVIDOR_PADRAO};
 const S={
-  server:{tasks:cache.tasks||{},tags:cache.tags||{},projects:cache.projects||{},perfil:cache.perfil||{},trash:cache.trash||{}},  // último estado confirmado (cópia local)
+  server:{tasks:cache.tasks||{},tags:cache.tags||{},projects:cache.projects||{},perfil:cache.perfil||{},trash:cache.trash||{},decl:cache.decl||{}},  // último estado confirmado (cópia local)
   queue:lsGet(QUEUE_KEY,[]),                            // alterações ainda não enviadas
   lastPull:lsGet(PULL_KEY,0),
   sb:null, user:null, mode:"local", busy:false, again:false, lastError:""
@@ -1011,11 +1044,13 @@ function applyToServer(op){
   else if(op.path==="meta/tags"){ S.server.tags=(op.op==="delete"||!op.data)?{}:(op.data.map||{}); }
   else if(op.path.startsWith("projects/")){ const id=op.path.slice(9); S.server.projects=S.server.projects||{}; if(op.op==="delete"||!op.data) delete S.server.projects[id]; else S.server.projects[id]=op.data; }
   else if(op.path==="meta/perfil"){ S.server.perfil=(op.op==="delete"||!op.data)?{}:cleanPerfil(op.data); }
+  else if(op.path==="meta/declaracao"){ S.server.decl=(op.op==="delete"||!op.data)?{}:cleanDecl(op.data); }   // v51: dados do gerador de declarações
   else if(op.path.startsWith("trash/")){ const id=op.path.slice(6); S.server.trash=S.server.trash||{}; if(op.op==="delete"||!op.data) delete S.server.trash[id]; else S.server.trash[id]=op.data; }   // lixeira
 }
 /* meus dados (Configurações): nome e e-mail do dono do app; viram o membro "eu" de todos os projetos */
 const ADIAR_HORAS=[1,2,3,4,6,8];   // v50: opções do intervalo padrão entre lembretes (Configurações › Adiar lembretes)
 const adiarHoras=()=>cleanPerfil(VIEW.perfil).adiarH||1;
+const AV_DIAS=3, diasOk=n=>Number.isInteger(n)&&n>=1&&n<=15;   // v51: "vence em X dias" (1 a 15; padrão 3)
 function cleanPerfil(d){
   d=d&&typeof d==="object"?d:{};
   const o={nome:typeof d.nome==="string"?d.nome.trim().slice(0,120):"",email:typeof d.email==="string"?d.email.trim().slice(0,200):""};
@@ -1025,15 +1060,19 @@ function cleanPerfil(d){
   if(typeof d.emailAviso==="boolean") o.emailAviso=d.emailAviso;
   if(Number.isInteger(d.emailHora)&&d.emailHora>=5&&d.emailHora<=10) o.emailHora=d.emailHora;
   if(typeof d.appUrl==="string"&&/^https:\/\/[^\s"'<>]+$/.test(d.appUrl)&&d.appUrl.length<=300) o.appUrl=d.appUrl;
+  // v51: relatório semanal e avisos de prazo das minhas tarefas, por e-mail; link da página da equipe (para os e-mails dos membros)
+  for(const k of ["avSemanal","avVencer","avAtraso"]) if(typeof d[k]==="boolean") o[k]=d[k];
+  if(diasOk(d.avDias)) o.avDias=d.avDias;
+  if(typeof d.equipeUrl==="string"&&/^https:\/\/[^\s"'<>]+$/.test(d.equipeUrl)&&d.equipeUrl.length<=1000) o.equipeUrl=d.equipeUrl;
   if(ADIAR_HORAS.includes(d.adiarH)) o.adiarH=d.adiarH;   // v50: intervalo do botão "Em Xh" do alarme (horas; ausente = 1)
   return o;
 }
 function applyQueue(base){
-  const saved=S.server; S.server={tasks:{...base.tasks},tags:{...base.tags},projects:{...(base.projects||{})},perfil:{...(base.perfil||{})},trash:{...(base.trash||{})}};
+  const saved=S.server; S.server={tasks:{...base.tasks},tags:{...base.tags},projects:{...(base.projects||{})},perfil:{...(base.perfil||{})},trash:{...(base.trash||{})},decl:{...(base.decl||{})}};
   for(const op of S.queue) applyToServer(op);
   const out=S.server; S.server=saved; return out;
 }
-let VIEW={tasks:{},tags:{},projects:{},perfil:{},trash:{}};
+let VIEW={tasks:{},tags:{},projects:{},perfil:{},trash:{},decl:{}};
 function recompute(){ VIEW=applyQueue(S.server); }
 function saveCache(){ lsSet(CACHE_KEY,S.server); lsSet(QUEUE_KEY,S.queue); lsSet(PULL_KEY,S.lastPull); }
 function enqueueMany(ops){
@@ -1163,7 +1202,7 @@ function ownerCheck(uid){
   const prev=lsGet(OWNER_KEY,null);
   if(prev&&prev!==uid){
     const n=S.queue.length;
-    S.server={tasks:{},tags:{},projects:{},perfil:{},trash:{}}; S.queue=[]; S.lastPull=0; saveCache(); recompute();
+    S.server={tasks:{},tags:{},projects:{},perfil:{},trash:{},decl:{}}; S.queue=[]; S.lastPull=0; saveCache(); recompute();
     setTimeout(()=>{ render(); toast("Outra conta: os dados deste aparelho foram trocados pelos da nova conta"+(n?` (${n} alteração(ões) não enviada(s) descartada(s))`:"")+"."); },0);
   }
   if(prev!==uid) lsSet(OWNER_KEY,uid);
@@ -1188,7 +1227,7 @@ setInterval(()=>{ if(document.visibilityState==="visible"&&S.user&&navigator.onL
 const tasksArr=()=>Object.entries(VIEW.tasks).map(([id,t])=>({id,...t}));
 /* responsável "eu" (o dono do app) nos projetos; fora da tela do projeto só aparecem as tarefas sem responsável
    ou com "eu" entre os responsáveis (atrib dos projetos da tarefa) */
-const EU="eu", EU_NOME="Antoine d'Artemare";
+const EU="eu", EU_NOME="Eu";
 function isMine(t){
   let outro=false;
   for(const g of (t.tags||[])){ const p=(VIEW.projects||{})[g]; const l=p&&p.atrib&&p.atrib[t.id];
@@ -1302,12 +1341,12 @@ function recDonePatch(t,key){
   if(key===t.due){ p.due=nextOcc({...t,doneDates:done},key<td?ymd(addDays(new Date(),-1)):key)||t.due; if(t.myDay===td) p.myDay=null; }
   return p;
 }
-function recUndoPatch(t,key){ const p={doneDates:(t.doneDates||[]).filter(x=>x!==key)}; if(!t.due||key<t.due) p.due=key; return p; }
+function recUndoPatch(t,key){ const p={doneDates:(t.doneDates||[]).filter(x=>x!==key)}; if(!t.due||(key<t.due&&!(key===today()&&nextOcc(t,key)!==t.due))) p.due=key; return p; }   // v51: hoje concluído antes do prazo (diária de projeto): reabrir não mexe no prazo
 function recSkipPatch(t,key){ const skip=[...new Set([...(t.skipDates||[]),key])].sort().slice(-400); const p={skipDates:skip}; if(key===t.due) p.due=nextOcc({...t,skipDates:skip},key)||t.due; return p; }
 function toggleDone(id,occ){
   const t=VIEW.tasks[id]; if(!t) return;
   if(isRec(t)){
-    const key=occ||t.due;
+    const key=occ||recKey(t);
     if((t.doneDates||[]).includes(key)){ patchTask(id,recUndoPatch(t,key)); return; }
     const p=recDonePatch(t,key); patchTask(id,p);
     toast(p.due&&p.due!==t.due?"Concluída · próxima: "+fmtDue(p.due):"Concluída nesta data",()=>restoreTask(id,t));
@@ -1326,9 +1365,15 @@ const tiradaDoDia=(t,td)=>{ const m=t.myDay; if(m==="no:"+td) return true;
   const x=m.slice(3); return x<td&&!!t.due&&t.due<x; };
 /* recorrentes (v34): entram no Meu Dia em todo dia que tem ocorrência em aberto — também quando uma ocorrência
    anterior ficou sem concluir (prazo atrasado) —; "Tirar do Meu Dia" vale só para aquele dia */
-const recNoMeuDia=(t,td)=>!t.done&&t.myDay!=="no:"+td&&(recOn(t,td)||(t.myDay===td&&!recClosed(t,td)));
+/* v51: tarefa de PROJETO com repetição diária entra no Meu Dia todo dia, também antes da data do prazo (o prazo marcado
+   para mais adiante a deixava fora até lá). Vale enquanto a data de hoje não foi concluída nem pulada. */
+const diariaProj=(t,td)=>isRec(t)&&!t.done&&t.repeat.freq==="daily"&&(t.tags||[]).some(g=>(VIEW.projects||{})[g])&&!recClosed(t,td);
+const recHoje=(t,td)=>recOn(t,td)||diariaProj(t,td);
+/* data que o “concluir” marca quando a tarefa não é vista num dia específico: o prazo ou, na diária de projeto com prazo adiante, hoje */
+const recKey=t=>{ const td=today(); return t.due>td&&diariaProj(t,td)?td:t.due; };
+const recNoMeuDia=(t,td)=>!t.done&&t.myDay!=="no:"+td&&(recHoje(t,td)||(t.myDay===td&&!recClosed(t,td)));
 /* recorrente no Meu Dia de hoje: vista como a ocorrência de hoje (concluir marca hoje, não a data atrasada) */
-const meuDiaView=t=>{ const td=today(); return isRec(t)&&recOn(t,td)?occView(t,td):t; };
+const meuDiaView=t=>{ const td=today(); return isRec(t)&&recHoje(t,td)?occView(t,td):t; };
 const inMyDay=t=>{const td=today(); if(isRec(t)) return recNoMeuDia(t,td); return !t.done&&!tiradaDoDia(t,td)&&(t.myDay===td||dueNoDia(t,td));};
 function toggleMyDay(t){ const td=today(); if(inMyDay(t)){ patchTask(t.id,{myDay:"no:"+td}); toast("Tirada do Meu Dia"); } else { patchTask(t.id,{myDay:td}); toast("Adicionada ao Meu Dia"); } }
 /* restaura uma tarefa exatamente como estava (usado no “Desfazer”) */
@@ -1363,7 +1408,7 @@ const UI=Object.assign({view:"home",imp:0,pri:0,sort:"due",showDone:false,sel:nu
    "Não importantes" */
 if(UI.imp===2||UI.imp===1) UI.imp=-3;
 const impFiltro=t=>!UI.imp||(UI.imp===-3?(t.importance||2)!==3:(t.importance||2)===UI.imp);
-function saveUI(){ lsSet(UI_KEY,{view:UI.view,imp:UI.imp,pri:UI.pri,sort:UI.sort,showDone:UI.showDone,panels:UI.panels}); }
+function saveUI(){ lsSet(UI_KEY,{view:UI.view,imp:UI.imp,pri:UI.pri,sort:UI.sort,showDone:UI.showDone,panels:UI.panels,teamGrp:UI.teamGrp}); }
 /* grupo que virou projeto: a tela do grupo dá lugar à do projeto (aba Tarefas). tab: aba do projeto (tarefas | cronograma | equipe) */
 function go(view,tab){ if(view.startsWith("tag:")&&(VIEW.projects||{})[view.slice(4)]){ view="proj:"+view.slice(4); tab=tab||"tarefas"; }
   if(view.startsWith("proj:")&&(tab||view!==UI.view)) UI.projTab=PROJ_TABS.includes(tab)?tab:"tarefas";
@@ -1399,12 +1444,15 @@ function render(force){
   // guarda o que estava escrito nos campos Adicionar (e o foco) para devolver depois do redesenho, na mesma tela
   const vKey=UI.q?"search":UI.view+(UI.view.startsWith("proj:")?"#"+UI.projTab:""), ae=document.activeElement;
   const keepAdd=[...wrap.querySelectorAll("form.add input")].filter(i=>i.id).map(i=>({id:i.id,v:i.value,f:ae===i,s:i.type==="text"?i.selectionStart:null,e:i.type==="text"?i.selectionEnd:null}));
-  wrap.replaceChildren(); wrap.classList.remove("wide");
+  if(!(!UI.q&&UI.view==="decl"&&DECL&&DECL.el.parentNode===wrap)) wrap.replaceChildren();   // Declarações: a tela é mantida (não perde o foco nem a planilha)
+  wrap.classList.remove("wide");
   $("#bandActions").replaceChildren(); $("#viewEyebrow").replaceChildren();
   const v=UI.q?"search":UI.view;
   if(v==="home") renderHome(wrap);
   else if(v==="report") renderReport(wrap);
   else if(v==="trash") renderTrash(wrap);
+  else if(v==="team") renderTeam(wrap);
+  else if(v==="decl") renderDecl(wrap);
   else if(v==="projects") renderProjects(wrap);
   else if(v.startsWith("proj:")) renderProject(wrap,v.slice(5));
   else renderList(wrap,v);
@@ -1420,7 +1468,7 @@ function render(force){
   const homeTop=v.startsWith("tag:")||v.startsWith("proj:"), hb=$("#homeTopBtn");
   hb.hidden=!homeTop;
   if(homeTop){ hb.replaceChildren(svg(ICON.home,15),h("span",{class:"msel-lbl"},startLabel())); hb.title="Voltar para "+startLabel(); hb.setAttribute("aria-label",hb.title); }
-  mb.hidden=homeTop||v==="report"||v==="projects"||v==="trash"||!!(v.startsWith("proj:")&&UI.cronEdit&&UI.projTab==="cronograma");
+  mb.hidden=homeTop||v==="report"||v==="projects"||v==="trash"||v==="decl"||!!(v.startsWith("proj:")&&UI.cronEdit&&UI.projTab==="cronograma");
   mb.classList.toggle("on",UI.multiOn); mb.classList.toggle("home-v",v==="home"); mb.replaceChildren(svg(ICON.select,15),h("span",{class:"msel-lbl"},UI.multiOn?"Cancelar seleção":"Selecionar")); mb.setAttribute("aria-label",UI.multiOn?"Cancelar seleção":"Selecionar várias tarefas");
   renderBulk();
 }
@@ -1438,9 +1486,11 @@ function renderNav(){
     ["important","Importantes",ICON.star,open.filter(t=>t.importance===3).length],
     ["priority","Por prioridade",ICON.flag,open.filter(t=>t.priority===1).length],
     ["planned","Planejado",ICON.cal,open.filter(t=>t.due).length],
+    ["team","Prazos da equipe",ICON.team,teamPerto(teamTasks()).length],
     ["all","Tarefas",ICON.list,open.length],
     ["done","Concluídas",ICON.check,all.filter(t=>t.done).length],
     ["report","Relatório",ICON.report,null],
+    ["decl","Declarações",ICON.decl,null],
     ["trash","Lixeira",ICON.trash,trashArr().length]
   ];
   nav.replaceChildren();
@@ -1531,6 +1581,9 @@ function renderHome(wrap){
     homePanel("rem","Lembretes",ICON.bell,rems,{empty:"Nenhum lembrete nos próximos 7 dias."}),
     homePanel("urg","Urgentes",ICON.bolt,sortTasks(open.filter(t=>(t.priority||2)===1&&notToday(t)),"due"),{toDay:true,more:"priority",empty:"Nenhuma tarefa P1 fora do Meu Dia."}),
     homePanel("imp","Importantes",ICON.star,sortTasks(open.filter(t=>t.importance===3&&notToday(t)),"due"),{toDay:true,more:"important",empty:"Nenhuma tarefa importante fora do Meu Dia."}));
+  // v51: prazos da equipe — tarefas de outros responsáveis, atrasadas ou que vencem nos próximos 7 dias
+  if(projectsArr().some(p=>p.membros.some(m=>m.id!==EU))){ const tm=teamPerto(teamTasks());
+    right.append(homePanel("team","Prazos da equipe",ICON.team,tm,{membros:teamResp(),late:tm.filter(isLate).length,more:"team",empty:"Nenhuma entrega da equipe atrasada ou vencendo nos próximos 7 dias."})); }
   // Próximos dias = de amanhã até domingo desta semana; Próxima semana = segunda a domingo da semana seguinte (semana começa na segunda)
   const fimSemana=(7-now.getDay())%7;   // dias até domingo (domingo = 0: sem próximos dias)
   const dias=(de,ate,vazio)=>{ let any=false;
@@ -1553,16 +1606,40 @@ function renderHome(wrap){
   cols.append(left,right); wrap.append(cols);
   // v44: os cartões "Projetos" (cronogramas) saíram do fim do Início — cada projeto é aberto pelo menu lateral
 }
+/* ---------- Prazos da equipe (v51): tarefas com prazo dos membros, em todos os projetos, que não são minhas ---------- */
+const teamTasks=()=>sortTasks(tasksArr().filter(t=>!t.done&&t.due&&!isMine(t)),"due");
+const teamPerto=l=>{ const ate=ymd(addDays(new Date(),7)); return l.filter(t=>t.due<=ate); };   // atrasadas ou nos próximos 7 dias
+/* responsáveis de cada tarefa, juntando os projetos dela (projetos lidos uma vez por redesenho) */
+function teamResp(){ const ps=new Map(projectsArr().map(p=>[p.tag,membrosDe(p)]));
+  return t=>{ const out=[], v=new Set(); for(const g of (t.tags||[])) for(const m of (ps.has(g)?ps.get(g)(t.id):[])){ const k=membroKey(m); if(!v.has(k)){ v.add(k); out.push(m); } } return out; }; }
+function renderTeam(wrap){
+  const list=teamTasks(), resp=teamResp(), td=today(), d7=ymd(addDays(new Date(),7)), g=["prazo","membro","projeto"].includes(UI.teamGrp)?UI.teamGrp:"prazo";
+  setHeader("Prazos da equipe","Entregas com prazo dos membros da equipe, em todos os projetos");
+  wrap.append(h("div",{class:"filters"},h("span",{class:"f-line"},h("span",{class:"flabel"},"Agrupar por"),
+    h("span",{class:"seg"},[["prazo","Prazo"],["membro","Membro"],["projeto","Projeto"]].map(([k,l])=>h("button",{class:g===k?"on":"",onclick:()=>{ UI.teamGrp=k; saveUI(); render(); }},l))))));
+  if(!list.length){ wrap.append(h("div",{class:"empty"},"Nenhuma tarefa com prazo atribuída a outros membros da equipe.")); return; }
+  const row=t=>taskRow(t,{membros:resp(t)});
+  const grupo=(tit,l,late)=>{ if(!l.length) return; const n=l.filter(isLate).length;
+    wrap.append(h("div",{class:"group-title",style:late?"color:var(--danger)":null},tit,h("span",{class:"n"},l.length),!late&&n?h("span",{class:"m-late"},nTxt(n,"atrasada","atrasadas")):null),h("div",{class:"list"},l.map(row))); };
+  if(g==="prazo"){
+    grupo("Atrasadas",list.filter(t=>t.due<td),true); grupo("Hoje",list.filter(t=>t.due===td));
+    grupo("Próximos 7 dias",list.filter(t=>t.due>td&&t.due<=d7)); grupo("Depois",list.filter(t=>t.due>d7)); return; }
+  const m=new Map(), por=(k,nome,t)=>{ if(!m.has(k)) m.set(k,{nome,l:[]}); m.get(k).l.push(t); };
+  for(const t of list){
+    if(g==="membro") for(const x of resp(t)) por(membroKey(x),membroNome(x),t);
+    else for(const x of (t.tags||[])){ const p=(VIEW.projects||{})[x]; if(p&&p.atrib&&(p.atrib[t.id]||[]).length) por(x,p.titulo||projTitle(x),t); } }
+  for(const x of [...m.values()].sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"))) grupo(x.nome,x.l);
+}
 /* Painel recolhível da coluna direita da home; o estado aberto/fechado fica salvo */
 const PANEL_MAX=6;
 function homePanel(key,title,icon,items,o={}){
   const open=UI.panels[key]!==false;
   const sec=h("section",{class:"pn pn-"+key,"aria-label":title},
     h("button",{class:"pn-head "+key,"aria-expanded":open?"true":"false",onclick:()=>{UI.panels={...UI.panels,[key]:!open};saveUI();render();}},
-      svg(icon,17,key==="imp"?'fill="currentColor"':""),h("span",{class:"pn-title"},title),h("span",{class:"pn-n"},items.length),h("span",{class:"pn-chev"},svg(ICON.chev,16))));
+      svg(icon,17,key==="imp"?'fill="currentColor"':""),h("span",{class:"pn-title"},title),h("span",{class:"pn-n"},items.length),o.late?h("span",{class:"pn-late"},nTxt(o.late,"atrasada","atrasadas")):null,h("span",{class:"pn-chev"},svg(ICON.chev,16))));
   if(!open) return sec;
   if(!items.length){ sec.append(h("div",{class:"pn-empty"},o.empty||"Nada aqui.")); return sec; }
-  sec.append(h("div",{class:"list"},items.slice(0,PANEL_MAX).map(t=>taskRow(t,{toDay:o.toDay}))));
+  sec.append(h("div",{class:"list"},items.slice(0,PANEL_MAX).map(t=>taskRow(t,{toDay:o.toDay,membros:o.membros?o.membros(t):undefined}))));
   if(o.toDay) sec.append(h("div",{class:"gest-hint mouse-only"},"Clique com o botão direito numa tarefa para trazê-la para o dia."));
   if(items.length>PANEL_MAX) sec.append(o.more?h("button",{class:"pn-more",onclick:()=>typeof o.more==="function"?o.more():go(o.more)},`Ver todas (${items.length})`):h("div",{class:"pn-empty"},`+ ${items.length-PANEL_MAX} depois`));
   return sec;
@@ -2223,7 +2300,7 @@ function renderBulk(){
     h("span",{class:"bulk-n"},n?nTxt(n,"selecionada","selecionadas"):"Toque nas tarefas"),
     B("Todas",ICON.list,()=>{ const ids=visible(); UI.multi=ids.every(x=>UI.multi.has(x))?new Set():new Set(ids); render(); },null,true),
     h("span",{class:"bulk-sep"}),
-    B("Concluir",ICON.check,()=>bulkRun(t=>t.done?null:isRec(t)?recDonePatch(t,t.due):{done:true,doneAt:new Date().toISOString()},c=>nTxt(c,"tarefa concluída","tarefas concluídas"))),
+    B("Concluir",ICON.check,()=>bulkRun(t=>t.done?null:isRec(t)?recDonePatch(t,recKey(t)):{done:true,doneAt:new Date().toISOString()},c=>nTxt(c,"tarefa concluída","tarefas concluídas"))),
     B("Meu Dia",ICON.sun,()=>bulkRun(t=>t.done||inMyDay(t)?null:{myDay:td},c=>nTxt(c,"tarefa adicionada","tarefas adicionadas")+" ao Meu Dia")),
     B("Tirar do dia",ICON.calx,()=>bulkRun(t=>{
         if(dayKey){ if(!dueOn(t,dayKey)) return null; return isRec(t)?recSkipPatch(t,dayKey):{due:null}; }
@@ -2368,13 +2445,10 @@ function renderDetail(){
     const fitS=()=>{inp.style.height="auto";inp.style.height=inp.scrollHeight+"px";}; inp.addEventListener("input",fitS); setTimeout(fitS,0);
     inp.addEventListener("keydown",e=>{ if(e.key==="Enter"){e.preventDefault();inp.blur();} if(e.key==="Escape"){inp.value=st.title;inp.blur();} });
     inp.addEventListener("blur",()=>setTimeout(()=>{ if(!live()||GESTURE) return; const v=inp.value.trim(); if(v===st.title) return; const L=steps.map(x=>({...x})); if(v) L[i].title=v; else L.splice(i,1); saveSteps(L); },0));
-    // subir: troca com a etapa visível de cima (com as concluídas à vista, é a de cima, como antes)
-    const move=d=>{ const vj=vi+d; if(vj<0||vj>=vis.length) return; const j=vis[vj]; const L=readSteps(); [L[i],L[j]]=[L[j],L[i]]; saveSteps(L); };
     const row=h("div",{class:"step"+(st.done?" done":"")},
       vis.length>1?h("button",{class:"step-grip",type:"button",title:"Arrastar para mudar a ordem","aria-label":"Arrastar etapa",onmousedown:noBlur,onpointerdown:e=>dragStep(e,row,vi)},svg('<circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/>',14,'fill="currentColor" stroke="none"')):null,
       h("button",{class:"check","aria-label":st.done?"Marcar etapa como pendente":"Concluir etapa",onmousedown:noBlur,onclick:()=>{ const L=readSteps(); L[i].done=!L[i].done; saveSteps(L); }},h("span",{},st.done?svg(ICON.check,11,'stroke-width="3.4"'):null)),
       inp,
-      vi>0?h("button",{class:"act",title:"Subir","aria-label":"Subir etapa",onmousedown:noBlur,onclick:()=>move(-1)},svg('<path d="M12 19V5M6 11l6-6 6 6"/>',15)):null,
       h("button",{class:"act act-del",title:"Excluir etapa","aria-label":"Excluir etapa",onmousedown:noBlur,onclick:()=>{ const L=readSteps(); L.splice(i,1); saveSteps(L); }},svg(ICON.x,15)));
     stepBox.append(row);
   });
@@ -2880,13 +2954,16 @@ function cleanFuncoes(x){
   }
   return out;
 }
+/* v51: e-mails automáticos de um membro: {semanal, vencer, atraso, dias}; sem nenhum ligado = sem o campo */
+function cleanAvisos(a){ if(!a||typeof a!=="object") return null; const o={semanal:a.semanal===true,vencer:a.vencer===true,atraso:a.atraso===true,dias:diasOk(a.dias)?a.dias:AV_DIAS};
+  return o.semanal||o.vencer||o.atraso||o.dias!==AV_DIAS?o:null; }
 function cleanMembros(x,funcoes){
   const out=[], ids=new Set(); if(!Array.isArray(x)) return out;
   for(const m of x){
     if(out.length>=100) break; if(!m||typeof m!=="object"||typeof m.id!=="string"||!/^[\w-]{1,80}$/.test(m.id)||ids.has(m.id)) continue;
     const nome=typeof m.nome==="string"?m.nome.trim().slice(0,120):"", email=typeof m.email==="string"?m.email.trim().slice(0,200):"", funcao=typeof m.funcao==="string"?m.funcao.trim().slice(0,120):"";
     const fok=new Set((funcoes||[]).map(f=>f.id)), fs=Array.isArray(m.funcoes)?[...new Set(m.funcoes.filter(f=>typeof f==="string"&&fok.has(f)))]:[];
-    if(!nome&&!email) continue; ids.add(m.id); out.push({id:m.id,nome,email,funcao,funcoes:fs});   // funcao: texto antigo (até a v21), convertido em funcoes ao abrir o projeto
+    if(!nome&&!email) continue; ids.add(m.id); const av=cleanAvisos(m.avisos); out.push({id:m.id,nome,email,funcao,funcoes:fs,...(av?{avisos:av}:{})});   // funcao: texto antigo (até a v21), convertido em funcoes ao abrir o projeto
   }
   return out;
 }
@@ -3592,7 +3669,9 @@ function membrosSection(tag,p,all){
       h("span",{class:"memb-av","aria-hidden":"true"},(membroNome(m).trim()[0]||"?").toUpperCase()),
       h("div",{class:"memb-main"},h("div",{class:"memb-name",title:membroNome(m)},membroNome(m),m.id===EU?h("span",{class:"memb-func"}," (você)"):null),
         fs.length?h("div",{class:"memb-funcs"},fs.map(f=>h("span",{class:"chip"},f))):null,
-        h("div",{class:"memb-sub"},[m.email&&m.nome?m.email:(m.email?"":"sem e-mail"),`responsável por ${n} tarefa${n===1?"":"s"} aberta${n===1?"":"s"}`].filter(Boolean).join(" · "))),
+        h("div",{class:"memb-sub"},[m.email&&m.nome?m.email:(m.email?"":"sem e-mail"),`responsável por ${n} tarefa${n===1?"":"s"} aberta${n===1?"":"s"}`,m.id!==EU&&avResumo(m.avisos)?"e-mails: "+avResumo(m.avisos):""].filter(Boolean).join(" · "))),
+      h("button",{class:"btn memb-av-btn"+(m.id===EU?(["avSemanal","avVencer","avAtraso"].some(k=>cleanPerfil(VIEW.perfil)[k])?" on":""):avResumo(m.avisos)?" on":""),title:"Relatório e avisos por e-mail","aria-label":"Relatório e avisos por e-mail",
+        onclick:()=>{ if(m.id!==EU) return openAvisosModal(tag,m.id); openConfig(); setTimeout(()=>{ const x=$("#setMailPrazos")||$("#setMail"); if(x) x.scrollIntoView({block:"start"}); },30); }},svg(ICON.bell,15)),
       h("button",{class:"btn",title:"Editar membro","aria-label":"Editar membro",onclick:()=>openMembroModal(tag,m.id)},svg(ICON.edit,15)),
       m.id===EU?null:h("button",{class:"btn",title:"Remover membro","aria-label":"Remover membro",onclick:()=>{
         const q=getProject(tag); if(!q) return; const atrib={};
@@ -3645,6 +3724,27 @@ function openMembroModal(tag,mid){
     h("div",{class:"field"},h("label",{for:"mbEmail"},"E-mail (para receber o cronograma)"),email)),
     [{label:mid?"Salvar":"Adicionar",cls:"primary",run:salvar}]);
   setTimeout(()=>{ const md=nome.closest(".modal"); if(md&&!md.contains(document.activeElement)) nome.focus(); },30);   // não tira o foco de um campo já escolhido
+}
+/* v51: e-mails automáticos para um membro (relatório semanal, prazo chegando, atraso), enviados pela função "lembretes" */
+const avResumo=a=>{ const c=cleanAvisos(a); return c?[c.semanal?"semanal":"",c.vencer?"vence em "+nTxt(c.dias,"dia","dias"):"",c.atraso?"atraso":""].filter(Boolean).join(", "):""; };
+const diasSel=(id,val,fn)=>{ const s=h("select",{id,"aria-label":"Dias de antecedência",class:"av-dias"},Array.from({length:15},(_,i)=>h("option",{value:i+1,selected:i+1===val},i+1))); s.addEventListener("change",()=>fn&&fn(+s.value)); return s; };
+function openAvisosModal(tag,mid){
+  const p=getProject(tag), m=p&&p.membros.find(x=>x.id===mid); if(!m) return;
+  if(!m.email){ toast("Cadastre o e-mail de "+membroNome(m)+" para enviar avisos."); openMembroModal(tag,mid); return; }
+  const a=cleanAvisos(m.avisos)||{semanal:false,vencer:false,atraso:false,dias:AV_DIAS}, dias=diasSel("avDias",a.dias);
+  const ck=(k,...txt)=>{ const c=h("input",{type:"checkbox",id:"av-"+k}); c.checked=a[k]; return {c,el:h("div",{class:"av-op"},c,h("div",{},...txt))}; };
+  const lb=(k,t)=>h("label",{for:"av-"+k},t);
+  const sem=ck("semanal",lb("semanal","Relatório semanal"),h("small",{},"Toda segunda-feira: atrasadas, da semana, demais tarefas abertas e o que foi concluído nos últimos 7 dias.")),
+    ven=ck("vencer",lb("vencer","Tarefas para vencer em "),dias,lb("vencer"," dia(s)"),h("small",{},"Um aviso por tarefa, quando faltarem esses dias (ou menos) para o prazo.")),
+    atr=ck("atraso",lb("atraso","Tarefa atrasada"),h("small",{},"Um aviso por tarefa, no dia seguinte ao prazo."));
+  const hora=(cleanPerfil(VIEW.perfil).emailHora||7)+"h";
+  openModal("E-mails automáticos · "+membroNome(m),h("div",{style:"display:flex;flex-direction:column;gap:12px"},
+    h("p",{class:"mail-note"},"Para "+m.email+", só com as tarefas dele(a) neste projeto."),sem.el,ven.el,atr.el,
+    h("p",{class:"mail-note"},`O servidor envia às ${hora} (horário de Brasília); o que você ligar depois disso começa no dia seguinte. `+(S.sb&&S.user?"Precisa da função “lembretes” na versão 51 (guia LEMBRETES.html).":"Entre na sua conta (Configurações › Sincronização e backup) para o envio funcionar."))),
+    [{label:"Salvar",cls:"primary",run:()=>{ const q=getProject(tag); if(!q||!q.membros.some(x=>x.id===mid)) return;
+      const av={semanal:sem.c.checked,vencer:ven.c.checked,atraso:atr.c.checked,dias:+dias.value};
+      saveMembros(tag,q.membros.map(x=>x.id===mid?{...x,avisos:av}:x),q.atrib,"Avisos de "+membroNome(m)+" atualizados");
+      const u=linkEquipe(), o={}; if(/^https:/.test(u)&&u!==cleanPerfil(VIEW.perfil).equipeUrl) o.equipeUrl=u; if(Object.keys(o).length) setPerfilOpts(o); }}]);
 }
 /* catálogo de funções do projeto: criar, renomear, excluir (excluir tira a função dos membros) */
 function openFuncoesModal(tag){
@@ -4094,6 +4194,239 @@ function cronoEditor(tag){
   return box;
 }
 
+/* ================= Declarações ACOM (v51) =================
+   Gerador de declarações de Atividades Acadêmicas Complementares, integrado ao app (era o gerador_declaracoes_ACOM.html):
+   mesmo modelo de planilha, mesma conferência das linhas, mesmo PDF, pré-visualização, .zip e “Baixar PDF” de cada uma.
+   Novo: envio de cada declaração, uma a uma, para o e-mail da linha (função "cronograma-email", como o “Enviar agora”).
+   O site e o repositório são públicos: NENHUM dado pessoal ou institucional fica no código. Nome, CPF, cargo, assinatura,
+   cabeçalho (logotipos), instituição, cidade e rodapé ficam só na conta (documento meta/declaracao) e entram de uma vez pelo
+   arquivo do gerador antigo (declImportar), que não deve ser publicado. */
+const DECL_PADRAO={nome:"",cpf:"",cargo:"",funcao:"",cidade:"",instituicao:"",rodape:"",assinatura:"",cabecalho:"",
+  assunto:"Declaração de Atividades Acadêmicas Complementares",
+  mensagem:"Olá, {nome}!\n\nSegue em anexo a sua declaração de Atividades Acadêmicas Complementares ({horas} horas).\n\nAtenciosamente,\n{professor}"};
+const DECL_MAX={nome:120,cpf:30,cargo:500,funcao:200,cidade:80,instituicao:200,rodape:800,assunto:200,mensagem:5000};
+function cleanDecl(d){
+  d=d&&typeof d==="object"?d:{}; const o={};
+  for(const k of Object.keys(DECL_MAX)) if(typeof d[k]==="string") o[k]=d[k].slice(0,DECL_MAX[k]);
+  for(const k of ["assinatura","cabecalho"]) if(cleanLogo(d[k])) o[k]=d[k];
+  return o;
+}
+const declDados=()=>({...DECL_PADRAO,...cleanDecl(VIEW.decl)});
+function setDecl(p){ const cur=cleanDecl(VIEW.decl); if(Object.keys(p).every(k=>(cur[k]??DECL_PADRAO[k])===p[k])) return;
+  enqueue({op:"set",path:"meta/declaracao",data:{...cur,...p,updatedAt:new Date().toISOString()}}); }
+/* ---------- planilha (mesmas regras do gerador) ---------- */
+const declKey=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ");
+const DECL_CAMPOS={
+  nome:["nome completo","nome","nome do estudante","nome do aluno"], cpf:["cpf"],
+  numeroUsp:["numero usp","nusp","matricula usp","matricula","n usp","no usp"], email:["email","e-mail"], curso:["curso"],
+  escola:["escola/faculdade","escola faculdade","escola","faculdade","unidade"], anoIngresso:["ano de ingresso","ano ingresso"],
+  horas:["horas","carga horaria","carga horaria total","total de horas"],
+  dataInicio:["data inicio","data inicio do periodo","data de inicio","inicio"],
+  dataFim:["data fim","data fim do periodo","data de termino","data termino","termino"],
+  descricao:["descricao das atividades","descricao","atividades"], dataDeclaracao:["data da declaracao","data declaracao","data"]};
+const DECL_ROTULOS={nome:"Nome completo",cpf:"CPF",numeroUsp:"Número USP",email:"Email",curso:"Curso",escola:"Escola/Faculdade",anoIngresso:"Ano de ingresso",
+  horas:"Horas",dataInicio:"Data início",dataFim:"Data fim",descricao:"Descrição das atividades"};
+const declEhData=v=>v instanceof Date&&!isNaN(v);
+const DECL_MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+const declLonga=v=>declEhData(v)?`${v.getDate()} de ${DECL_MESES[v.getMonth()]} de ${v.getFullYear()}`:String(v||"").trim();
+const declCurta=v=>declEhData(v)?`${pad(v.getDate())}/${pad(v.getMonth()+1)}/${v.getFullYear()}`:String(v||"").trim();
+function declLerPlanilha(ab){
+  const wb=XLSX.read(ab,{type:"array",cellDates:true}), rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:""});
+  if(rows.length<2) return [];
+  const col={}; rows[0].forEach((x,i)=>{ const k=declKey(x); for(const f in DECL_CAMPOS) if(DECL_CAMPOS[f].includes(k)) col[f]=i; });
+  return rows.slice(1).filter(r=>r.some(c=>String(c).trim()!=="")).map(r=>{
+    const data={}; for(const f in DECL_CAMPOS) data[f]=col[f]!==undefined?r[col[f]]:"";
+    if(!data.dataDeclaracao||String(data.dataDeclaracao).trim()==="") data.dataDeclaracao=new Date();
+    return {data,errors:Object.keys(DECL_ROTULOS).filter(f=>data[f]===undefined||String(data[f]).trim()==="").map(f=>DECL_ROTULOS[f])};
+  });
+}
+/* ---------- PDF (mesmo desenho do gerador) ---------- */
+function declMede(doc,txt,bold,fs){ doc.setFont("helvetica",bold?"bold":"normal"); doc.setFontSize(fs); return doc.getTextWidth(txt); }
+function declLinhas(doc,tokens,maxW,fs){
+  const words=tokens.flatMap(t=>String(t.text).split(/(\s+)/).filter(c=>c!=="").map(text=>({text,bold:!!t.bold})));
+  const lines=[[]]; let w0=0;
+  for(const w of words){ const ww=declMede(doc,w.text,w.bold,fs), sp=w.text.trim()==="", cur=()=>lines[lines.length-1];
+    if(!sp&&w0+ww>maxW&&cur().length){ lines.push([]); w0=0; }
+    if(!cur().length&&sp) continue;
+    cur().push(w); w0+=ww; }
+  return lines;
+}
+function declEscreve(doc,lines,x,y,lh,fs,align,pageW){
+  for(const line of lines){ const lw=line.reduce((s,w)=>s+declMede(doc,w.text,w.bold,fs),0); let cx=align==="center"?(pageW-lw)/2:x;
+    for(const w of line){ const ww=declMede(doc,w.text,w.bold,fs); doc.text(w.text,cx,y); cx+=ww; }
+    y+=lh; }
+  return y;
+}
+const declCarregar=()=>Promise.all([loadLib("jspdf.js","jspdf"),loadLib("jszip.min.js","JSZip")]);
+function declPdf(data,prof){
+  const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"}), pageW=210, mL=20, cW=pageW-40, fs=11.5, lh=6.3;
+  let y=30;
+  if(prof.cabecalho){ const im=doc.getImageProperties(prof.cabecalho); let hW=130, hH=hW*im.height/im.width; if(hH>45){ hW*=45/hH; hH=45; }
+    doc.addImage(prof.cabecalho,im.fileType,(pageW-hW)/2,14,hW,hH); y=14+hH+16; }
+  const sig=(/\(([^)]+)\)/.exec(prof.instituicao)||[])[1];   // sigla da instituição, entre parênteses
+  doc.setFont("helvetica","normal"); doc.setFontSize(fs); doc.text([prof.cidade,declLonga(data.dataDeclaracao)].filter(Boolean).join(", "),mL,y); y+=lh*2.1;
+  doc.setFont("helvetica","bold"); doc.setFontSize(13.5); doc.text("DECLARAÇÃO",pageW/2,y,{align:"center"}); y+=lh*2.1;
+  const par=(tk,al)=>{ y=declEscreve(doc,declLinhas(doc,tk,cW,fs),mL,y,lh,fs,al,pageW); };
+  par([{text:`Eu, ${prof.nome}, CPF nº ${prof.cpf}, ${prof.cargo}, declaro, para os devidos fins, que o(a) estudante`}],"left"); y+=lh*.9;
+  par([{text:`${String(data.nome).toUpperCase()}, CPF ${data.cpf}, matrícula${sig?" "+sig:""} nº ${data.numeroUsp}, email ${data.email}`,bold:true}],"center"); y+=lh*.9;
+  par([{text:"devidamente matriculado(a) no Curso de "},{text:String(data.curso),bold:true},{text:" da "},{text:String(data.escola),bold:true},
+    {text:`${prof.instituicao?" da "+prof.instituicao:""}, em que ingressou em ${data.anoIngresso}, totalizou ${data.horas} `},{text:"horas de atividades complementares",bold:true},
+    {text:` no período de ${declCurta(data.dataInicio)} até o ${declCurta(data.dataFim)}.`}],"left"); y+=lh*1.1;
+  par([{text:`Descrição das atividades: ${data.descricao}`}],"left");
+  let sy=Math.max(y+24,210);
+  if(prof.assinatura){ const im=doc.getImageProperties(prof.assinatura); let sW=55, sH=sW*im.height/im.width; if(sH>24){ sW*=24/sH; sH=24; }
+    doc.addImage(prof.assinatura,im.fileType,(pageW-sW)/2,sy-sH+3,sW,sH); }
+  sy+=4; doc.setDrawColor(20,20,20); doc.line((pageW-90)/2,sy,(pageW+90)/2,sy); sy+=lh;
+  doc.setFont("helvetica","bold"); doc.setFontSize(fs); doc.text(prof.nome,pageW/2,sy,{align:"center"}); sy+=lh*.95;
+  doc.setFont("helvetica","normal"); doc.setFontSize(fs-.5); doc.text(prof.funcao,pageW/2,sy,{align:"center"});
+  // rodapé: as duas primeiras linhas em destaque, as demais menores
+  prof.rodape.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).slice(0,4).forEach((l,i)=>{ const top=i<2; doc.setTextColor(...(top?[106,44,130]:[90,90,95]));
+    doc.setFont("helvetica",top?"bold":"normal"); doc.setFontSize(top?9:7.8); doc.text(l,mL,273+[0,4.6,9.4,13.4][i]); }); doc.setTextColor(0,0,0);
+  return doc;
+}
+const declSlug=n=>String(n||"estudante").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9]+/g,"_").replace(/^_+|_+$/g,"").slice(0,80);
+/* "MATHEUS MAIA DA SILVA" → "Matheus Maia da Silva" (só no texto do e-mail; no PDF o nome continua em maiúsculas) */
+const declNome=n=>{ n=String(n||"").trim(); return n===n.toUpperCase()?n.toLowerCase().replace(/(^|[\s'’-])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase()).replace(/\s(Da|De|Do|Das|Dos|E)(?=\s)/g,m=>m.toLowerCase()):n; };
+const declTexto=(txt,data,prof)=>String(txt).replace(/\{(nome|horas|curso|professor)\}/g,(m,k)=>k==="nome"?declNome(data.nome):k==="professor"?prof.nome:String(data[k]));
+/* k: "assinatura" ou "cabecalho". Aceita a imagem ou o arquivo do gerador antigo (.html), de onde vêm todos os dados de uma vez */
+async function declImportar(file,k){
+  if(/\.html?$/i.test(file.name)||file.type==="text/html"){
+    const txt=await file.text(), d=new DOMParser().parseFromString(txt,"text/html"), val=i=>{ const e=d.getElementById(i); return e?(e.tagName==="TEXTAREA"?e.textContent:e.getAttribute("value")||"").trim():""; };
+    const p={}, img=n=>{ const m=new RegExp(n+'\\s*=\\s*"(data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+=*)"').exec(txt); return m&&cleanLogo(m[1]); }, pega=re=>{ const m=re.exec(txt); return m?m[1].trim():""; };
+    for(const [c,i] of [["nome","profNome"],["cpf","profCPF"],["cargo","profCargo"],["funcao","profFuncao"]]) if(val(i)) p[c]=val(i);
+    if(img("SIG_IMG")) p.assinatura=img("SIG_IMG"); if(img("HEADER_IMG")) p.cabecalho=img("HEADER_IMG");
+    const cid=pega(/doc\.text\(`([^`,$]+), \$\{formatLongDatePt/), inst=pega(/` da ([^`$]+), em que ingressou/), rod=[...txt.matchAll(/doc\.text\('([^']+)', *marginL, *footY/g)].map(m=>m[1]).join("\n");
+    if(cid) p.cidade=cid; if(inst) p.instituicao=inst; if(rod) p.rodape=rod;
+    if(!p.assinatura&&!p.cpf) throw new Error("não achei os dados do gerador neste arquivo");
+    return p;
+  }
+  return {[k]:await reduzLogo(file)};
+}
+/* ---------- tela ---------- */
+let DECL=null;   // a tela é montada uma vez e mantida (planilha, resultados e envio não se perdem com a sincronização nem ao trocar de tela)
+const declOcupado=()=>!!(DECL&&(DECL.ocupado||DECL.rows.length));
+window.addEventListener("beforeunload",e=>{ if(DECL&&DECL.enviando){ e.preventDefault(); e.returnValue=""; } });
+function renderDecl(wrap){
+  setHeader("Declarações","Atividades Acadêmicas Complementares (ACOM)");
+  if(!DECL) declMontar();
+  if(DECL.el.parentNode!==wrap) wrap.append(DECL.el);
+  DECL.atualiza();
+}
+function declMontar(){
+  const D=DECL={rows:[],ocupado:false,enviando:false,urls:[],el:null,atualiza:null};
+  const passo=(n,t,sub,...k)=>h("section",{class:"dc-card"},h("h3",{},h("span",{class:"dc-n"},n),t),sub?h("p",{class:"mail-note"},sub):null,...k);
+  const erro=e=>toast("Não foi possível: "+(e&&e.message||e));
+  // 1 · modelo
+  const bModelo=h("button",{class:"btn",onclick:async()=>{ try{ await loadLib("xlsx.full.min.js","XLSX");
+    const hd=["Nome completo","CPF","Número USP","Email","Curso","Escola/Faculdade","Ano de ingresso","Horas","Data início","Data fim","Descrição das atividades","Data da declaração"];
+    const ws=XLSX.utils.aoa_to_sheet([hd,["NOME DO ESTUDANTE","000.000.000-00","00000000","estudante@exemplo.br","Cinema","Escola de Exemplo","2021",180,"01/02/2025","30/06/2025","Participação em monitoria e eventos acadêmicos do curso.",""]]);
+    ws["!cols"]=hd.map(x=>({wch:Math.max(14,x.length+2)})); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,"Declarações"); XLSX.writeFile(wb,"modelo_declaracoes_ACOM.xlsx"); }catch(e){ erro(e); } }},"Baixar modelo (.xlsx)");
+  // 2 · professor e assinatura (gravados na conta ao sair do campo)
+  const campo=(k,id,rot,area)=>{ const i=h(area?"textarea":"input",{id,...(area?{}:{type:"text"}),maxlength:String(DECL_MAX[k])}); i.dataset.k=k;
+    i.addEventListener("change",()=>setDecl({[k]:k==="mensagem"||k==="rodape"?i.value:i.value.trim()})); return {i,el:h("div",{class:"field"+(area||k==="instituicao"||k==="assunto"?" dc-full":"")},h("label",{for:id},rot),i)}; };
+  const C={nome:campo("nome","dcNome","Nome completo"),cpf:campo("cpf","dcCpf","CPF"),cargo:campo("cargo","dcCargo","Cargo / vínculo (como aparece após o CPF, na frase de abertura)",true),
+    funcao:campo("funcao","dcFuncao","Linha sob a assinatura"),
+    cidade:campo("cidade","dcCidade","Cidade (antes da data)"),instituicao:campo("instituicao","dcInst","Instituição, com a sigla entre parênteses"),rodape:campo("rodape","dcRod","Rodapé (até 4 linhas; as duas primeiras em destaque)",true),
+    assunto:campo("assunto","dcAssunto","Assunto do e-mail"),mensagem:campo("mensagem","dcMsg","Mensagem ({nome}, {horas}, {curso} e {professor} são trocados pelos dados de cada declaração)",true)};
+  let alvo="assinatura"; const boxes={cabecalho:h("div",{class:"dc-sig"}),assinatura:h("div",{class:"dc-sig"})};
+  const sigFile=h("input",{type:"file",id:"dcSigFile",hidden:true,onchange:async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return;
+    try{ const p=await declImportar(f,alvo); setDecl(p); toast(p.cpf?"Dados, cabeçalho e assinatura importados.":"Imagem salva."); D.atualiza(); }catch(x){ toast("Não foi possível usar este arquivo: "+(x&&x.message==="grande"?"imagem grande demais":x&&x.message==="img"?"não é uma imagem válida":x&&x.message||x)); } }});
+  const escolher=k=>{ alvo=k||"assinatura"; sigFile.accept=k?"image/png,image/jpeg,image/webp":".html,.htm"; sigFile.click(); };
+  const impBox=h("div",{class:"dc-imp"},h("span",{},"Para preencher tudo de uma vez (dados, logotipos, assinatura e rodapé), escolha o arquivo do gerador antigo que está no seu computador. Ele não é publicado: os dados vão só para a sua conta."),h("button",{class:"btn small primary",onclick:()=>escolher(null)},"Importar do gerador (.html)"));
+  const prof=()=>{ const o={...declDados()}; for(const k of ["nome","cpf","cargo","funcao","cidade","instituicao","assunto"]) o[k]=C[k].i.value.trim(); o.mensagem=C.mensagem.i.value; o.rodape=C.rodape.i.value; return o; };
+  const validas=()=>D.rows.filter(r=>!r.errors.length);
+  /* confere o que falta antes de gerar; devolve os dados do professor ou null */
+  const pronto=()=>{ const p=prof();
+    if(!validas().length){ toast("Nenhuma linha válida. Confira as pendências na tabela."); return null; }
+    if(!p.nome||!p.cpf){ toast("Preencha o nome e o CPF do professor (passo 2)."); (p.nome?C.cpf:C.nome).i.focus(); return null; }
+    return p; };
+  // 3 · planilha
+  const fIn=h("input",{type:"file",id:"dcFile",accept:".xlsx,.xls",hidden:true}), fNome=h("div",{class:"dc-fname"});
+  const ler=async f=>{ if(!f||D.ocupado) return; try{ await loadLib("xlsx.full.min.js","XLSX"); D.rows=declLerPlanilha(await f.arrayBuffer()); fNome.textContent=f.name; limpaLista(); pintaTabela();
+      if(!D.rows.length) toast("A planilha não tem linhas preenchidas."); }
+    catch(e){ toast("Não foi possível ler a planilha. Verifique se é um arquivo .xlsx válido. "+(e&&e.message||"")); } };
+  fIn.addEventListener("change",()=>{ const f=fIn.files[0]; ler(f); fIn.value=""; });
+  const drop=h("button",{class:"dc-drop",type:"button",onclick:()=>fIn.click()},"Clique ou arraste o arquivo .xlsx da turma",fNome);
+  for(const ev of ["dragover","dragenter"]) drop.addEventListener(ev,e=>{ e.preventDefault(); drop.classList.add("drag"); });
+  for(const ev of ["dragleave","drop"]) drop.addEventListener(ev,e=>{ e.preventDefault(); drop.classList.remove("drag"); });
+  drop.addEventListener("drop",e=>{ if(e.dataTransfer.files.length) ler(e.dataTransfer.files[0]); });
+  const previa=h("div",{});
+  // 4 · gerar
+  const barra=h("div",{class:"dc-bar",hidden:true},h("i",{})), lista=h("div",{class:"dc-list"});
+  const limpaLista=()=>{ D.urls.forEach(u=>URL.revokeObjectURL(u)); D.urls=[]; lista.replaceChildren(); barra.hidden=true; status.textContent=""; };
+  const progresso=(b,n,t)=>{ b.hidden=false; b.firstChild.style.width=Math.round(n/t*100)+"%"; };
+  const nomes=rows=>{ const u={}; return rows.map(r=>{ const b=declSlug(r.data.nome); u[b]=(u[b]||0)+1; return `Declaracao_ACOM_${b}${u[b]>1?"_"+u[b]:""}.pdf`; }); };
+  const bPrevia=h("button",{class:"btn",onclick:async()=>{ const p=pronto(); if(!p) return; const w=window.open("","_blank");
+    try{ await declCarregar(); const u=declPdf(validas()[0].data,p).output("bloburl"); if(w) w.location.href=u; else toast("O navegador bloqueou a nova janela."); }catch(e){ if(w) w.close(); erro(e); } }},"Pré-visualizar 1ª declaração");
+  const bGerar=h("button",{class:"btn primary",onclick:async()=>{ const p=pronto(); if(!p||D.ocupado) return; ocupa(true); limpaLista();
+    try{ await declCarregar(); const zip=new JSZip(), rs=validas(), fn=nomes(rs);
+      for(let i=0;i<rs.length;i++){ const b=declPdf(rs[i].data,p).output("blob"); zip.file(fn[i],b); const u=URL.createObjectURL(b); D.urls.push(u);
+        lista.append(h("div",{class:"dc-row"},h("span",{},String(rs[i].data.nome)),h("a",{href:u,download:fn[i]},"Baixar PDF"))); progresso(barra,i+1,rs.length); await new Promise(r=>setTimeout(r,0)); }
+      downloadFile(`declaracoes_ACOM_${today()}.zip`,await zip.generateAsync({type:"blob"}),"application/zip"); }catch(e){ erro(e); } finally{ ocupa(false); } }},"Gerar todas e baixar .zip");
+  // 5 · enviar por e-mail, uma a uma
+  const destinos=h("div",{class:"pick-list"}), status=h("p",{class:"mail-note",role:"status"}), barraM=h("div",{class:"dc-bar",hidden:true},h("i",{}));
+  const copia=h("input",{type:"checkbox",id:"dcCopia"}), copiaTxt=h("span",{}), notaM=h("p",{class:"mail-note"});
+  const conta=()=>contaGmail()||(S.user&&S.user.email)||"";
+  const bEnviar=h("button",{class:"btn primary",onclick:()=>{ if(D.ocupado) return; const p=pronto(); if(!p) return;
+    const sel=validas().filter(r=>r.sel&&r.mailOk);
+    if(!sel.length){ toast("Marque ao menos uma declaração para enviar."); return; }
+    if(!p.assunto){ toast("Escreva o assunto."); C.assunto.i.focus(); return; }
+    if(!p.mensagem.trim()){ toast("Escreva a mensagem."); C.mensagem.i.focus(); return; }
+    if(!navigator.onLine){ toast("Sem internet: o envio precisa de conexão."); return; }
+    const rep=sel.filter(r=>r.env==="ok").length;
+    openModal("Enviar "+nTxt(sel.length,"declaração","declarações"),h("div",{style:"display:flex;flex-direction:column;gap:8px"},
+      h("p",{style:"margin:0"},"Cada estudante recebe um e-mail só com a própria declaração em PDF. Não dá para desfazer o envio."),
+      !p.assinatura||!p.cabecalho?h("p",{style:"margin:0;color:var(--danger);font-weight:700"},"As declarações vão SEM "+[!p.cabecalho?"o cabeçalho":"",!p.assinatura?"a assinatura":""].filter(Boolean).join(" e ")+" (passo 2)."):null,
+      rep?h("p",{style:"margin:0;color:var(--danger);font-weight:700"},nTxt(rep,"já foi enviada e irá de novo.","já foram enviadas e irão de novo.")):null,
+      h("div",{class:"pick-list",style:"max-height:30vh"},sel.map(r=>h("div",{class:"pick",style:"cursor:default"},h("span",{},declNome(r.data.nome)+" · "+r.mail))))),
+      [{label:"Enviar agora",cls:"primary",run:()=>{ enviar(sel,p,copia.checked); }}],{soNoX:true}); }},"Enviar por e-mail");
+  async function enviar(sel,p,comCopia){
+    if(D.ocupado) return; ocupa(true); D.enviando=true; let ok=0, falhas=0, seguidas=0; const todos=validas(), fn=nomes(todos);
+    try{ await declCarregar();
+      for(let i=0;i<sel.length;i++){ const r=sel[i]; r.env="indo"; r.msg="enviando…"; pintaDestinos(); status.textContent=`Enviando ${i+1} de ${sel.length}: ${declNome(r.data.nome)}…`;
+        try{ const pdf=declPdf(r.data,p).output("datauristring").split(",")[1];
+          await fnCall({method:"POST",body:JSON.stringify({to:[r.mail],subject:declTexto(p.assunto,r.data,p),text:declTexto(p.mensagem,r.data,p),filename:fn[todos.indexOf(r)],pdf,copia:comCopia,conta:conta(),nome:p.nome})},fnMailURL());
+          r.env="ok"; r.msg="enviada às "+hm(new Date()); r.sel=false; ok++; seguidas=0; }
+        catch(e){ const m=String(e&&e.message||e); r.env="erro"; falhas++; seguidas++;
+          r.msg=/^HTTP 404|not found/i.test(m)?"a função “cronograma-email” não está publicada (guia ENVIO-EMAIL)":/Failed to fetch|NetworkError|Load failed/i.test(m)?"sem resposta do servidor (confira nos Enviados antes de repetir)":m; }
+        progresso(barraM,i+1,sel.length); pintaDestinos();
+        if(seguidas>=3&&i<sel.length-1){ status.textContent=`Envio interrompido depois de 3 falhas seguidas (${r.msg}). ${ok} enviada(s); as demais continuam marcadas.`; toast("Envio interrompido: veja o motivo na lista."); return; } }
+      status.textContent=`${nTxt(ok,"declaração enviada","declarações enviadas")}`+(falhas?` · ${nTxt(falhas,"falhou","falharam")} (continuam marcadas para tentar de novo).`:"."); toast(nTxt(ok,"enviada","enviadas")+(falhas?" · "+nTxt(falhas,"falhou","falharam"):""));
+    }catch(e){ erro(e); status.textContent="Não foi enviado: "+(e&&e.message||e); }
+    finally{ D.enviando=false; ocupa(false); }
+  }
+  const cardGerar=passo("4","Gere as declarações","Cada linha válida vira um PDF individual, pronto para assinatura digital ou impressão. Os PDFs são gerados no seu navegador; nada é enviado a um servidor nesta etapa.",h("div",{class:"dc-btns"},bPrevia,bGerar),barra,lista);
+  const cardMail=passo("5","Envie por e-mail","Um e-mail para cada estudante, no endereço da coluna Email da planilha, só com a declaração dele em anexo.",C.assunto.el,C.mensagem.el,destinos,h("label",{class:"pick",style:"padding:2px 0"},copia,copiaTxt),notaM,h("div",{class:"dc-btns"},bEnviar),barraM,status);
+  function ocupa(v){ D.ocupado=v; for(const b of [bGerar,bEnviar,drop]) b.disabled=v; pintaDestinos(); if(!v) D.atualiza(); }
+  function pintaDestinos(){
+    destinos.replaceChildren(...validas().map(r=>{ const cb=h("input",{type:"checkbox",disabled:!r.mailOk||D.ocupado}); cb.checked=!!(r.sel&&r.mailOk); cb.addEventListener("change",()=>{ r.sel=cb.checked; rotulo(); });
+      return h("label",{class:"pick"+(r.mailOk?"":" off")},cb,h("span",{},declNome(r.data.nome)+" · "+(r.mail||"sem e-mail")),h("small",{class:r.env==="ok"?"dc-ok":r.env==="erro"||!r.mailOk?"dc-err":""},!r.mailOk?"e-mail inválido":r.msg||"")); })); rotulo(); }
+  function rotulo(){ const n=validas().filter(r=>r.sel&&r.mailOk).length; bEnviar.textContent=n?`Enviar ${nTxt(n,"declaração","declarações")} por e-mail`:"Enviar por e-mail"; bEnviar.disabled=D.ocupado||!n||!(S.sb&&S.user); }
+  function pintaTabela(){
+    for(const r of D.rows){ r.mail=String(r.data.email||"").trim(); r.mailOk=EMAIL_RE.test(r.mail)&&r.mail.length<=200; r.sel=r.mailOk; r.env=""; r.msg=""; }
+    const ok=validas().length, n=D.rows.length;
+    previa.replaceChildren(...(n?[h("p",{class:"dc-sum"},h("b",{},ok)," prontas para gerar · ",h("b",{},n-ok)," com pendências"),
+      h("div",{class:"dc-tab"},h("table",{},h("thead",{},h("tr",{},["Status","Nome","CPF","Nº USP","Curso","Horas","Pendências"].map(x=>h("th",{},x)))),
+        h("tbody",{},D.rows.map(r=>h("tr",{class:r.errors.length?"err":""},h("td",{},h("b",{class:r.errors.length?"dc-err":"dc-ok"},r.errors.length?"Pendente":"Pronta")),
+          ["nome","cpf","numeroUsp","curso","horas"].map(k=>h("td",{},String(r.data[k]??""))),h("td",{},r.errors.join(", ")||"—"))))))]:[]));
+    barraM.hidden=true; cardGerar.hidden=!n; cardMail.hidden=!ok; pintaDestinos(); }
+  D.atualiza=()=>{ const d=declDados();
+    for(const k in C) if(document.activeElement!==C[k].i&&C[k].i.value!==d[k]) C[k].i.value=d[k];
+    impBox.hidden=!!(d.cpf&&d.assinatura&&d.cabecalho);
+    for(const k in boxes) boxes[k].replaceChildren(d[k]?h("img",{src:d[k],alt:""}):h("span",{},"Nenhuma imagem"),h("button",{class:"btn small",onclick:()=>escolher(k)},d[k]?"Trocar":"Escolher imagem"),
+      ...(d[k]?[h("button",{class:"btn small",onclick:()=>{ setDecl({[k]:""}); D.atualiza(); }},"Remover")]:[]));
+    const log=!!(S.sb&&S.user); copiaTxt.textContent="Enviar cópia de cada uma para mim"+(conta()?" ("+conta()+")":"");
+    notaM.textContent=log?"O envio sai pelo mesmo Gmail do “Enviar agora” do cronograma. O Gmail gratuito permite 100 destinatários por dia (com cópia, cada declaração conta dois). Mantenha esta página aberta até terminar.":"Para enviar daqui, entre na sua conta (Configurações › Sincronização e backup).";
+    rotulo(); };
+  D.el=h("div",{class:"dc"},
+    passo("1","Baixe o modelo de planilha","Preencha uma linha para cada estudante. Não altere os nomes das colunas do cabeçalho.",h("div",{class:"dc-btns"},bModelo)),
+    passo("2","Confira os dados do professor responsável","Entram no texto de todas as declarações e na assinatura. Ficam gravados só na sua conta e valem em todos os seus aparelhos.",
+      impBox,sigFile,h("div",{class:"dc-grid"},C.nome.el,C.cpf.el,C.cargo.el,C.funcao.el,C.cidade.el,C.instituicao.el,
+        h("div",{class:"field"},h("span",{class:"lbl"},"Cabeçalho (logotipos)"),boxes.cabecalho),h("div",{class:"field"},h("span",{class:"lbl"},"Assinatura"),boxes.assinatura),C.rodape.el)),
+    passo("3","Envie a planilha preenchida","Arraste o arquivo .xlsx aqui ou clique para selecionar.",drop,fIn,previa),cardGerar,cardMail);
+  cardGerar.hidden=cardMail.hidden=true;
+}
+
 /* ================= Lembretes: alarme no app + notificações no aparelho ================= */
 const FIRED_KEY="agenda-fired-v1", PUSH_KEY="agenda-push-v1", CATCHUP=12*3600e3;
 let FIRED=lsGet(FIRED_KEY,{}), ALARMS=[], audioCtx=null;
@@ -4237,13 +4570,18 @@ function emailCfgSec(){
     h("div",{},h("span",{class:"seg"},[[false,"Desligado"],[true,"Ligado"]].map(([v,l])=>h("button",{class:(pf[k]===true)===v?"on":"",onclick:()=>{
       if((pf[k]===true)===v) return; const p={[k]:v}; const u=appUrlAtual(); if(v&&u) p.appUrl=u;
       setPerfilOpts(p); refreshConfig(); renderSettingsIfOpen();
-      toast(v?(k==="emailLembrete"?"Lembretes por e-mail ligados.":"Aviso diário por e-mail ligado."):(k==="emailLembrete"?"Lembretes por e-mail desligados.":"Aviso diário por e-mail desligado.")); }},l)))));
+      toast({emailLembrete:"Lembretes por e-mail",emailAviso:"Aviso diário por e-mail",avSemanal:"Relatório semanal",avVencer:"Aviso de tarefas para vencer",avAtraso:"Aviso de tarefa atrasada"}[k]+(v?": ligado.":": desligado.")); }},l)))));
   const hora=pf.emailHora||7;
   sec.append(h("p",{},"Os e-mails vão para ",h("b",{},para||"o e-mail da conta")," (Meus dados; sem ele, o e-mail da conta)."),
     opt("emailLembrete","Lembretes por e-mail: na hora do lembrete de cada tarefa chega também um e-mail, com o nome, o prazo e as anotações da tarefa."),
     opt("emailAviso","Aviso diário por e-mail: todo dia, um e-mail com as tarefas de hoje (Meu Dia e prazo hoje) e as atrasadas."),
-    pf.emailAviso?h("div",{style:"margin-top:8px"},h("p",{},"Horário do aviso diário (Brasília):"),
-      h("span",{class:"seg"},[5,6,7,8,9,10].map(x=>h("button",{class:hora===x?"on":"",onclick:()=>{ if(hora===x) return; setPerfilOpts({emailHora:x}); refreshConfig(); renderSettingsIfOpen(); }},x+"h")))):null,
+    // v51: as mesmas opções dos membros da equipe, para as minhas tarefas (de todos os projetos e fora deles)
+    h("div",{id:"setMailPrazos"},opt("avSemanal","Relatório semanal: toda segunda-feira, um e-mail com as suas tarefas atrasadas, as da semana, as demais abertas e as concluídas nos últimos 7 dias.")),
+    opt("avVencer",`Tarefas para vencer: um aviso por tarefa quando faltar(em) ${pf.avDias||AV_DIAS} dia(s) ou menos para o prazo.`),
+    pf.avVencer?h("label",{class:"check-lbl"},"Avisar com antecedência de",diasSel("cfgAvDias",pf.avDias||AV_DIAS,n=>{ setPerfilOpts({avDias:n}); refreshConfig(); }),"dia(s)"):"",
+    opt("avAtraso","Tarefa atrasada: um aviso por tarefa, no dia seguinte ao prazo."),
+    pf.emailAviso||pf.avSemanal||pf.avVencer||pf.avAtraso||projectsArr().some(p=>p.membros.some(m=>avResumo(m.avisos)))?h("div",{style:"margin-top:8px"},h("p",{},"Horário dos envios (Brasília):"),
+      h("span",{class:"seg"},[5,6,7,8,9,10].map(x=>h("button",{class:hora===x?"on":"",onclick:()=>{ if(hora===x) return; setPerfilOpts({emailHora:x}); refreshConfig(); renderSettingsIfOpen(); }},x+"h")))):"",
     h("div",{style:"margin-top:10px"},h("button",{class:"btn small",onclick:async e=>{ const b=e.currentTarget; b.disabled=true;
       try{ const r=await fnCall({method:"POST",body:JSON.stringify({action:"test-email"})}); toast("E-mail de teste enviado para "+(r.para||para)+"."); }
       catch(err){ toast("Falha no teste: "+err.message); } b.disabled=false; }},"Enviar e-mail de teste")),
@@ -4422,7 +4760,7 @@ function keysSection(){
 function refreshConfig(){ const b=$("#cfgBody"); if(b) b.replaceWith(configBody()); }
 function openConfig(){ openModal("Configurações",configBody(),[],{fecharNoTopo:true}); }
 /* versão do app (igual à do sw.js: APP_VER "v20" ↔ VERSION "agenda-v20") */
-const APP_VER="v50";
+const APP_VER="v51";
 async function checkUpdate(btn){
   if(!navigator.onLine){ toast("Sem internet: conecte-se para procurar atualização."); return; }
   const old=btn.textContent; btn.disabled=true; btn.textContent="Procurando…";
@@ -4437,6 +4775,33 @@ async function checkUpdate(btn){
   }catch(e){ toast("Não foi possível procurar atualização agora."); }
   finally{ btn.disabled=false; btn.textContent=old; }
 }
+/* v51: uma janela que fica aberta (computador) não recarregava a página e continuava na versão antiga. Agora o app confere
+   a versão publicada (sw.js, poucos kB) ao abrir, ao voltar à janela e a cada 30 min; com versão nova, recarrega sozinho quando
+   está parado (nada sendo escrito, nenhuma janela aberta) e volta à mesma tela; senão mostra “Nova versão · Atualizar”. */
+const UPD_KEY="agenda-upd", VOLTA_KEY="agenda-volta", UPD_MIN=30*60e3;
+let UPD_AT=0, UPD_NOVA=null, USO_AT=Date.now();
+for(const ev of ["pointerdown","keydown","wheel","touchmove"]) document.addEventListener(ev,()=>{ USO_AT=Date.now(); },{capture:true,passive:true});
+const verNum=v=>+(/\d+/.exec(v||"")||[0])[0];
+async function checarVersao(){
+  if(!location.protocol.startsWith("http")||!navigator.onLine) return;
+  if(!UPD_NOVA){ if(Date.now()-UPD_AT<UPD_MIN) return; UPD_AT=Date.now();
+    try{ const r=await fetch("./sw.js?versao="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const m=/agenda-(v\d+)/.exec(await r.text()); if(m&&verNum(m[1])>verNum(APP_VER)) UPD_NOVA=m[1]; }catch(e){ return; } }
+  if(!UPD_NOVA) return;
+  const ae=document.activeElement, escrevendo=ae&&ae.matches&&ae.matches("input,textarea,select"), jaTentou=(()=>{ try{ return sessionStorage.getItem(UPD_KEY)===UPD_NOVA; }catch(e){ return true; } })();
+  const livre=!jaTentou&&!escrevendo&&!$("#modalRoot").childElementCount&&!UI.cronEdit&&!UI.multiOn&&!GESTURE&&!ALARMS.length&&!UI.q&&!declOcupado()&&Date.now()-USO_AT>60e3;
+  if(livre){ recarregarNova(); return; }
+  if(!$("#updBar")) $(".main").prepend(h("div",{id:"updBar",class:"upd-bar",role:"status"},h("span",{},"Nova versão do app ("+UPD_NOVA+")"),h("button",{class:"btn small primary",onclick:recarregarNova},"Atualizar")));
+}
+async function recarregarNova(){
+  if(DECL&&DECL.enviando){ toast("Espere o envio das declarações terminar."); return; }
+  try{ sessionStorage.setItem(UPD_KEY,UPD_NOVA); sessionStorage.setItem(VOLTA_KEY,JSON.stringify({view:UI.view,tab:UI.projTab})); }catch(e){}
+  try{ const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration(); if(reg) await reg.update(); }catch(e){}
+  if(S.queue.length&&S.sb&&S.user){ try{ await sync(); }catch(e){} }
+  location.reload();
+}
+window.addEventListener("focus",checarVersao);
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") checarVersao(); });
+setInterval(checarVersao,60e3); setTimeout(checarVersao,5000);
 /* meus dados: nome e e-mail (membro "eu" dos projetos) */
 function meusDadosSec(){
   const pf=VIEW.perfil||{}, base=euBase();
@@ -4460,7 +4825,7 @@ function configBody(){
   const box=h("div",{id:"cfgBody",style:"display:flex;flex-direction:column;gap:14px"});
   const upBtn=h("button",{class:"btn",onclick:()=>checkUpdate(upBtn)},"Procurar atualização");
   box.append(h("div",{class:"settings-sec",style:"border-top:0;padding-top:0"},h("h4",{},"Versão do app"),
-    h("p",{},"Você está usando a versão ",h("b",{id:"appVer"},APP_VER),". O app se atualiza sozinho ao ser reaberto com internet; o botão procura e instala agora, sem precisar fechar."),
+    h("p",{},"Você está usando a versão ",h("b",{id:"appVer"},APP_VER),". O app se atualiza sozinho com internet (também com a janela aberta, quando está parado); o botão procura e instala agora, sem precisar fechar."),
     h("div",{},upBtn)));
   box.append(meusDadosSec());
   box.append(h("div",{class:"settings-sec"},h("h4",{},"Sincronização e dados"),
@@ -4632,7 +4997,10 @@ if("serviceWorker" in navigator && location.protocol.startsWith("http")){
 recompute();
 // aberto por uma notificação de lembrete (?t=id): já mostra a tarefa
 // ao abrir: tela inicial de Configurações (Início ou Meu Dia), e não a última tela usada
-UI.view=startView(); saveUI();
+UI.view=startView();
+try{ const v=JSON.parse(sessionStorage.getItem(VOLTA_KEY)||"null"); sessionStorage.removeItem(VOLTA_KEY);   // v51: depois da atualização automática, volta à tela em que estava
+  if(v&&typeof v.view==="string"&&!ehCelular()){ UI.view=v.view; if(PROJ_TABS.includes(v.tab)) UI.projTab=v.tab; } }catch(e){}
+saveUI();
 { const qt=new URLSearchParams(location.search).get("t"); if(qt){ if(VIEW.tasks[qt]) UI.sel=qt; try{ history.replaceState(null,"",location.pathname); }catch(e){} } }
 render(); updateSync(); initClient(); checkReminders(); pedirPersistencia();
 purgeTrash();   // lixeira: apaga de vez o que passou de 10 dias
